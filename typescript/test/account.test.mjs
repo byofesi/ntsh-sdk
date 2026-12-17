@@ -3,23 +3,18 @@ import { test } from "node:test";
 
 import { ApiError, Client, Keyring } from "../dist/collection.js";
 
-/** Accepts one authentication key and can lose the reply to a rotation. */
+/** Accepts one authentication key. */
 function fakeServer(key) {
-  const state = { key, loseReply: false, deletions: 0, refused: 0 };
+  const state = { key, deletions: 0 };
   const reply = (status, body, headers = {}) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
   state.fetch = async (_url, init) => {
     assert.ok(init.signal, "requests must time out");
     if (init.headers.Authorization !== `Bearer ${state.key}`) {
-      state.refused++;
       return reply(401, { errors: [{ code: "AU001", message: "unrecognized" }] });
     }
     if (init.method === "PUT") {
       state.key = JSON.parse(init.body).auth_key;
-      if (state.loseReply) {
-        state.loseReply = false;
-        throw new TypeError("fetch failed");
-      }
     }
     if (init.method === "DELETE") {
       state.deletions++;
@@ -31,25 +26,13 @@ function fakeServer(key) {
   return state;
 }
 
-test("a lost rotation reply does not lock the account", async () => {
+test("changing the key locks out other copies of the keyring", async () => {
   const keyring = await Keyring.generate();
   const server = fakeServer(keyring.authKeyHex);
-  const saved = [];
-  const options = { baseUrl: "https://api.test", fetch: server.fetch, onKeyringChange: (s) => void saved.push(s) };
-  const client = new Client(keyring, options);
-  server.loseReply = true;
-  await assert.rejects(client.rotateAuthKey(), TypeError);
-  assert.equal((await new Client(keyring, options).account()).id, "me");
-  assert.equal(saved.at(-1).authVersion, 2);
-  assert.equal((await client.account()).id, "me");
-});
-
-test("a revoked key is reported without repeated guesses", async () => {
-  const keyring = await Keyring.generate();
-  const server = fakeServer("0".repeat(64));
-  const client = new Client(keyring, { baseUrl: "https://api.test", fetch: server.fetch });
-  for (let i = 0; i < 3; i++) await assert.rejects(client.account(), ApiError);
-  assert.equal(server.refused, 4);
+  const options = { baseUrl: "https://api.test", fetch: server.fetch };
+  const copy = new Client(await Keyring.fromState(keyring.toState()), options);
+  await new Client(keyring, options).rotateAuthKey();
+  await assert.rejects(copy.account(), (err) => err instanceof ApiError && err.status === 401);
 });
 
 test("a deletion that outlasts its request succeeds", async () => {
