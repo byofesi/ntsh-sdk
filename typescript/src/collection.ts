@@ -1169,14 +1169,7 @@ export class Client {
 
   /** Permanently deletes the account and all of its data. */
   async deleteAccount(): Promise<void> {
-    await this.account();
-    try {
-      await this.transport.request("DELETE", "/accounts/me");
-    } catch (err) {
-      // The key worked a moment ago: an earlier attempt of this request, still
-      // running when it was answered, has deleted the account.
-      if (!(err instanceof ApiError && err.status === 401)) throw err;
-    }
+    await this.transport.request("DELETE", "/accounts/me");
   }
 }
 

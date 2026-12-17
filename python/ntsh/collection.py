@@ -924,14 +924,7 @@ class Client:
 
     def delete_account(self) -> None:
         """Permanently deletes the account and all of its data."""
-        self.account()
-        try:
-            self.transport.request("DELETE", "/accounts/me")
-        except ApiError as err:
-            # The key worked a moment ago: an earlier attempt of this request,
-            # still running when it was answered, has deleted the account.
-            if err.status != 401:
-                raise
+        self.transport.request("DELETE", "/accounts/me")
 
     def _notify(self) -> None:
         if self._on_keyring_change:

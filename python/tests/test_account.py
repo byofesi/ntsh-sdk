@@ -11,18 +11,15 @@ class Server:
 
     def __init__(self, key):
         self.key = key
-        self.deletions = 0
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_):
                 pass
 
-            def reply(self, status, body, **headers):
+            def reply(self, status, body):
                 data = json.dumps(body).encode()
                 self.send_response(status)
-                for name, value in headers.items():
-                    self.send_header(name.replace("_", "-"), value)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -33,13 +30,9 @@ class Server:
                     return self.reply(401, {"errors": [{"code": "AU001", "message": "unrecognized"}]})
                 if self.command == "PUT":
                     outer.key = json.loads(body)["auth_key"]
-                if self.command == "DELETE":
-                    outer.deletions += 1
-                    outer.key = None  # finishes after the reply
-                    return self.reply(503, {"errors": [{"code": "SV001", "message": "in progress"}]}, Retry_After="0")
                 return self.reply(200, {"data": {"id": "me", "balance": 0}})
 
-            do_GET = do_PUT = do_DELETE = handle_any
+            do_GET = do_PUT = handle_any
 
         self.http = HTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.http.server_port}"
@@ -63,9 +56,6 @@ class AccountTest(unittest.TestCase):
             copy.account()
         self.assertEqual(raised.exception.status, 401)
 
-    def test_a_deletion_that_outlasts_its_request_succeeds(self):
-        Client(self.keyring, self.server.url).delete_account()
-        self.assertEqual(self.server.deletions, 1)
 
 
 if __name__ == "__main__":
