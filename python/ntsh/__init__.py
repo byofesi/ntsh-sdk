@@ -11,7 +11,6 @@ from .collection import (
     ConnectedAccounts,
     Inbox,
     Page,
-    RotationError,
     Transport,
     ValidationError,
     append_history,
@@ -25,6 +24,6 @@ __version__ = "1.0.0"
 
 __all__ = [
     "DEFAULT_BASE_URL", "INBOX_STATUSES", "RECORD_TABLES", "TABLES", "ApiError", "Client", "Collection",
-    "ConnectedAccounts", "Inbox", "Keyring", "Page", "RotationError", "Transport", "ValidationError", "append_history",
+    "ConnectedAccounts", "Inbox", "Keyring", "Page", "Transport", "ValidationError", "append_history",
     "open_envelope", "seal", "validate", "validate_columns", "validate_payload",
 ]

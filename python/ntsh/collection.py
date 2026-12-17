@@ -34,7 +34,6 @@ MAX_ENVELOPE_CHARS = 64 * 1024
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 250
 MAX_BATCH_SIZE = 250
-_WRITE_COST = 90  # micro-credits
 MAX_TAGS = 5
 JOURNAL_HISTORY_LIMIT = 15
 DEFAULT_MAX_RETRIES = 5
@@ -403,21 +402,6 @@ class ApiError(Exception):
     @property
     def code(self) -> Optional[str]:
         return self.errors[0].get("code") if self.errors else None
-
-
-class RotationError(Exception):
-    """An encryption key rotation did not restore every grant.
-
-    When ``published`` is False the rotation stopped before anything was
-    revoked: resolve the cause and rotate again. Otherwise the new key is in
-    use and ``grants`` holds the revoked grants that could not be re-issued;
-    pass their values to ``connections.connect`` to restore them.
-    """
-
-    def __init__(self, message: str, published: bool, grants: list[dict[str, Any]]) -> None:
-        super().__init__(message)
-        self.published = published
-        self.grants = grants
 
 
 def _backoff(attempt: int) -> float:
@@ -894,8 +878,7 @@ class Client:
     def rotate_encryption_key(self) -> dict[str, Any]:
         """Replaces the encryption key pair with the next version: re-wraps every
         record's DEK, publishes the new public key, and re-issues the grants
-        the server revokes when the key changes. Raises RotationError when
-        grants could not be re-issued."""
+        the server revokes when the key changes."""
         nxt = self._keyring.with_encryption_version(self._keyring.encryption_version + 1)
         grants = list(self.connections.iterate({"grantor_id": self.account_id()}))
 
@@ -903,23 +886,11 @@ class Client:
         self._notify()
         for table in RECORD_TABLES:
             self.collection(table).rewrap_all()
-        if grants and self.account()["balance"] < len(grants) * _WRITE_COST:
-            raise RotationError(f"the balance does not cover re-issuing {len(grants)} grants; "
-                                "top up and rotate again", False, [])
         self.transport.request("PUT", "/accounts/me/public-key", body={"public_key": nxt.public_key_base64})
 
-        failed: list[dict[str, Any]] = []
-        cause: Optional[Exception] = None
         for grant in grants:
-            try:
-                self.connections.connect(grant["permitted_id"], grant["permitted_public_key"], grant["payload"],
-                                         expiry=grant.get("expiry"))
-            except Exception as error:  # noqa: BLE001 - one grant must not cost the others
-                failed.append(grant)
-                cause = cause or error
-        if failed:
-            raise RotationError(f"{len(failed)} of {len(grants)} grants could not be re-issued: {cause}",
-                                True, failed) from cause
+            self.connections.connect(grant["permitted_id"], grant["permitted_public_key"], grant["payload"],
+                                     expiry=grant.get("expiry"))
         return nxt.to_state()
 
     def delete_account(self) -> None:
