@@ -440,7 +440,10 @@ class Transport:
                     return json.loads(text) if text else None
             except urllib.error.HTTPError as err:
                 text = err.read().decode("utf-8", errors="replace")
-                if err.code == 429 and attempt < self._max_retries:
+                # 429, and 503 with Retry-After, mean the request was refused before
+                # it was processed, so retrying cannot apply it twice.
+                refused = err.code == 429 or (err.code == 503 and err.headers.get("Retry-After") is not None)
+                if refused and attempt < self._max_retries:
                     retry_after = _float(err.headers.get("Retry-After"))
                     time.sleep(max(retry_after, _backoff(attempt)))
                     attempt += 1

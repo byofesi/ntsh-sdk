@@ -526,7 +526,10 @@ export class Transport {
         }
         throw err;
       }
-      if (res.status === 429 && attempt < this.maxRetries) {
+      // 429, and 503 with Retry-After, mean the request was refused before it was
+      // processed, so retrying cannot apply it twice.
+      const refused = res.status === 429 || (res.status === 503 && res.headers.has("Retry-After"));
+      if (refused && attempt < this.maxRetries) {
         const retryAfterMs = (Number(res.headers.get("Retry-After")) || 0) * 1000;
         await res.body?.cancel();
         await sleep(Math.max(retryAfterMs, backoff(attempt)));
