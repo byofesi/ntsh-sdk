@@ -29,6 +29,7 @@ export const MAX_ENVELOPE_CHARS = 64 * 1024;
 export const DEFAULT_PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 250;
 export const MAX_BATCH_SIZE = 250;
+const WRITE_COST = 90; // micro-credits
 export const MAX_TAGS = 5;
 const DEFAULT_MAX_RETRIES = 5;
 const BACKOFF_BASE_MS = 500;
@@ -462,6 +463,20 @@ export class ApiError extends Error {
 
   get code(): string | undefined {
     return this.errors[0]?.code;
+  }
+}
+
+/**
+ * An encryption key rotation did not restore every grant. When `published` is
+ * false the rotation stopped before anything was revoked: resolve the cause
+ * and rotate again. Otherwise the new key is in use and `grants` holds the
+ * revoked grants that could not be re-issued; pass their values to
+ * `connections.connect` to restore them.
+ */
+export class RotationError extends Error {
+  constructor(message: string, readonly published: boolean, readonly grants: StoredRecord<Permissions>[], cause?: unknown) {
+    super(message, { cause });
+    this.name = "RotationError";
   }
 }
 
@@ -1113,7 +1128,8 @@ export class Client {
   /**
    * Replaces the encryption key pair with the next version: re-wraps every
    * record's DEK, publishes the new public key, and re-issues the grants the
-   * server revokes when the key changes.
+   * server revokes when the key changes. Throws RotationError when grants
+   * could not be re-issued.
    */
   async rotateEncryptionKey(): Promise<KeyringState> {
     const next = await this.currentKeyring.withEncryptionVersion(this.currentKeyring.encryptionVersion + 1);
@@ -1124,12 +1140,28 @@ export class Client {
     await this.options.onKeyringChange?.(next.toState());
     this.currentKeyring = next;
     for (const table of RECORD_TABLES) await this.collection(table).rewrapAll();
+    if (grants.length > 0 && (await this.account()).balance < grants.length * WRITE_COST) {
+      throw new RotationError(
+        `the balance does not cover re-issuing ${grants.length} grants; top up and rotate again`, false, []);
+    }
     await this.transport.request("PUT", "/accounts/me/public-key", { body: { public_key: next.publicKeyBase64 } });
 
+    const failed: StoredRecord<Permissions>[] = [];
+    let cause: unknown;
     for (const grant of grants) {
-      await this.connections.connect(String(grant.permitted_id), String(grant.permitted_public_key), grant.payload, {
-        expiry: (grant.expiry as string | null) ?? null,
-      });
+      try {
+        await this.connections.connect(String(grant.permitted_id), String(grant.permitted_public_key), grant.payload, {
+          expiry: (grant.expiry as string | null) ?? null,
+        });
+      } catch (error) {
+        failed.push(grant);
+        cause ??= error;
+      }
+    }
+    if (failed.length > 0) {
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      throw new RotationError(
+        `${failed.length} of ${grants.length} grants could not be re-issued: ${reason}`, true, failed, cause);
     }
     return next.toState();
   }
