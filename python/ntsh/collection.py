@@ -262,8 +262,10 @@ class ValidationError(ValueError):
         self.problems = problems
 
 
-def validate(field: Field, value: Any, path: str = "payload") -> list[str]:
-    """Validates a value against a field definition, returning any problems."""
+def validate(field: Field, value: Any, path: str = "payload", allow_unknown: bool = False) -> list[str]:
+    """Validates a value against a field definition, returning any problems. With
+    allow_unknown, fields the definition does not name are ignored, so records
+    written by a newer schema version remain readable."""
     problems: list[str] = []
 
     def fail(message: str) -> None:
@@ -305,7 +307,7 @@ def validate(field: Field, value: Any, path: str = "payload") -> list[str]:
             if field["unique"] and len({json.dumps(v, sort_keys=True) for v in value}) != len(value):
                 fail("must not contain duplicates")
             for i, item in enumerate(value):
-                problems.extend(validate(field["items"], item, f"{path}[{i}]"))
+                problems.extend(validate(field["items"], item, f"{path}[{i}]", allow_unknown))
     elif kind == "object":
         if not isinstance(value, dict):
             fail("must be an object")
@@ -313,9 +315,10 @@ def validate(field: Field, value: Any, path: str = "payload") -> list[str]:
             for key, item in value.items():
                 child = field["fields"].get(key)
                 if child is None:
-                    problems.append(f"{path}.{key}: unknown field")
+                    if not allow_unknown:
+                        problems.append(f"{path}.{key}: unknown field")
                 elif item is not None:
-                    problems.extend(validate(child, item, f"{path}.{key}"))
+                    problems.extend(validate(child, item, f"{path}.{key}", allow_unknown))
             message = field["check"](value) if field["check"] else None
             if message:
                 fail(message)
@@ -649,7 +652,7 @@ def _open_untrusted(definition: Mapping[str, Any], row: Mapping[str, Any], slot:
     except Exception:  # noqa: BLE001 - any failure makes the envelope unusable
         record.update(payload=None, invalid="payload cannot be decrypted")
         return record
-    if validate(definition["payload"], value):
+    if validate(definition["payload"], value, allow_unknown=True):
         record.update(payload=None, invalid="payload does not match the schema")
     else:
         record["payload"] = value

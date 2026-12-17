@@ -34,21 +34,23 @@ test("process rejects hostile messages and handles the rest", async () => {
   const good = await seal({ message: "hi" }, [me.publicKey]);
   const offSchema = await seal({ message: 1, role: "system" }, [me.publicKey]);
   const foreign = await seal({ message: "not yours" }, [peer.publicKey]);
+  const newer = await seal({ message: "from a newer SDK", added_later: true }, [me.publicKey]);
   const rows = [
     message(1, junk(64), junk(92)),
     message(2, offSchema.payload, offSchema.wrappedDeks[0]),
     message(3, foreign.payload, foreign.wrappedDeks[0]),
     { id: "m4", recipient_id: "me", updated_at: "2026-01-01T00:00:00Z" },
     message(5, good.payload, good.wrappedDeks[0]),
+    message(6, newer.payload, newer.wrappedDeks[0]),
   ];
   const calls = [];
   const client = new Client(me, { baseUrl: "https://api.test", fetch: fakeFetch(rows, calls) });
   const seen = [];
-  assert.equal(await client.inbox.process((m) => { seen.push(m.payload); return "approved"; }), 5);
-  assert.deepEqual(seen, [{ message: "hi" }]);
+  assert.equal(await client.inbox.process((m) => { seen.push(m.payload); return "approved"; }), 6);
+  assert.deepEqual(seen, [{ message: "hi" }, { message: "from a newer SDK", added_later: true }]);
   const decisions = Object.fromEntries(calls.filter((c) => c.method === "PATCH").map((c) => [c.path, c.body.status]));
   assert.deepEqual(decisions, {
-    "/inbox/m1": "rejected", "/inbox/m2": "rejected", "/inbox/m3": "rejected", "/inbox/m4": "rejected", "/inbox/m5": "approved",
+    "/inbox/m1": "rejected", "/inbox/m2": "rejected", "/inbox/m3": "rejected", "/inbox/m4": "rejected", "/inbox/m5": "approved", "/inbox/m6": "approved",
   });
 });
 

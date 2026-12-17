@@ -40,20 +40,23 @@ class UntrustedInputTests(unittest.TestCase):
         good = seal({"message": "hi"}, [self.me.public_key])
         off_schema = seal({"message": 1, "role": "system"}, [self.me.public_key])
         foreign = seal({"message": "not yours"}, [self.peer.public_key])
+        newer = seal({"message": "from a newer SDK", "added_later": True}, [self.me.public_key])
         fake = FakeTransport([
             self.message(1, junk(64), junk(92)),
             self.message(2, off_schema.payload, off_schema.wrapped_deks[0]),
             self.message(3, foreign.payload, foreign.wrapped_deks[0]),
             {"id": "m4", "recipient_id": "me", "updated_at": "2026-01-01T00:00:00Z"},
             self.message(5, good.payload, good.wrapped_deks[0]),
+            self.message(6, newer.payload, newer.wrapped_deks[0]),
         ])
         self.client.transport = fake
         seen = []
-        self.assertEqual(self.client.inbox.process(lambda m: seen.append(m["payload"]) or "approved"), 5)
-        self.assertEqual(seen, [{"message": "hi"}])
+        self.assertEqual(self.client.inbox.process(lambda m: seen.append(m["payload"]) or "approved"), 6)
+        self.assertEqual(seen, [{"message": "hi"}, {"message": "from a newer SDK", "added_later": True}])
         decisions = {path: body["status"] for method, path, body in fake.calls if method == "PATCH"}
         self.assertEqual(decisions, {"/inbox/m1": "rejected", "/inbox/m2": "rejected", "/inbox/m3": "rejected",
-                                     "/inbox/m4": "rejected", "/inbox/m5": "approved"})
+                                     "/inbox/m4": "rejected", "/inbox/m5": "approved",
+                                     "/inbox/m6": "approved"})
 
     def test_hostile_received_grant_is_reported_not_raised(self):
         good = seal({"profiles": [], "tables": ["journal"]}, [self.peer.public_key, self.me.public_key])

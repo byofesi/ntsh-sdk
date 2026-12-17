@@ -317,8 +317,12 @@ export class ValidationError extends Error {
   }
 }
 
-/** Validates a value against a field definition, returning any problems. */
-export function validate(field: Field, value: unknown, path = "payload"): string[] {
+/**
+ * Validates a value against a field definition, returning any problems. With
+ * allowUnknown, fields the definition does not name are ignored, so records
+ * written by a newer schema version remain readable.
+ */
+export function validate(field: Field, value: unknown, path = "payload", allowUnknown = false): string[] {
   const problems: string[] = [];
   const fail = (message: string) => problems.push(`${path}: ${message}`);
   switch (field.kind) {
@@ -355,7 +359,7 @@ export function validate(field: Field, value: unknown, path = "payload"): string
       }
       if (field.maxItems !== undefined && value.length > field.maxItems) fail(`must have at most ${field.maxItems} items`);
       if (field.unique && new Set(value).size !== value.length) fail("must not contain duplicates");
-      value.forEach((item, i) => problems.push(...validate(field.items, item, `${path}[${i}]`)));
+      value.forEach((item, i) => problems.push(...validate(field.items, item, `${path}[${i}]`, allowUnknown)));
       break;
     case "object": {
       if (!isPlainObject(value)) {
@@ -364,8 +368,9 @@ export function validate(field: Field, value: unknown, path = "payload"): string
       }
       for (const [key, item] of Object.entries(value)) {
         const child = field.fields[key];
-        if (!child) problems.push(`${path}.${key}: unknown field`);
-        else if (item !== undefined && item !== null) problems.push(...validate(child, item, `${path}.${key}`));
+        if (!child) {
+          if (!allowUnknown) problems.push(`${path}.${key}: unknown field`);
+        } else if (item !== undefined && item !== null) problems.push(...validate(child, item, `${path}.${key}`, allowUnknown));
       }
       const message = field.check?.(value);
       if (message) fail(message);
@@ -806,7 +811,7 @@ async function openUntrusted<T>(
   } catch {
     return { value: null, invalid: "payload cannot be decrypted" };
   }
-  if (validate(definition.payload, value).length) return { value: null, invalid: "payload does not match the schema" };
+  if (validate(definition.payload, value, "payload", true).length) return { value: null, invalid: "payload does not match the schema" };
   return { value: value as T };
 }
 
