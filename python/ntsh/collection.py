@@ -7,6 +7,7 @@ tools (for example by a local MCP server) without changes to SDK logic.
 from __future__ import annotations
 
 import copy
+import http.client
 import json
 import math
 import random
@@ -428,8 +429,12 @@ class Transport:
     """HTTP transport with authentication and retry on rate limiting."""
 
     def __init__(self, base_url: str, credential: Callable[[], Optional[str]],
-                 max_retries: int = DEFAULT_MAX_RETRIES, timeout: float = REQUEST_TIMEOUT_SECONDS) -> None:
+                 max_retries: int = DEFAULT_MAX_RETRIES, timeout: float = REQUEST_TIMEOUT_SECONDS,
+                 on_unauthorized: Optional[Callable[[], bool]] = None) -> None:
+        """on_unauthorized may replace a rejected credential; returning True
+        repeats the request with the new one."""
         self.base_url = base_url.rstrip("/")
+        self._on_unauthorized = on_unauthorized
         self._credential = credential
         self._max_retries = max_retries
         self._timeout = timeout
@@ -448,6 +453,7 @@ class Transport:
             all_headers["Authorization"] = f"Bearer {key}"
 
         attempt = 0
+        recover = self._on_unauthorized if key else None
         while True:
             req = urllib.request.Request(url, data=data, method=method, headers=all_headers)
             try:
@@ -464,12 +470,16 @@ class Transport:
                     time.sleep(max(retry_after, _backoff(attempt)))
                     attempt += 1
                     continue
+                if err.code == 401 and recover and recover():
+                    recover = None
+                    all_headers["Authorization"] = f"Bearer {self._credential()}"
+                    continue
                 try:
                     errors = json.loads(text).get("errors", [])
                 except (ValueError, AttributeError):
                     errors = []
                 raise ApiError(err.code, errors if isinstance(errors, list) else []) from None
-            except (urllib.error.URLError, TimeoutError, ConnectionError):
+            except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException):
                 if method == "GET" and attempt < self._max_retries:
                     time.sleep(_backoff(attempt))
                     attempt += 1
@@ -833,7 +843,9 @@ class Client:
         self._keyring = keyring
         self._on_keyring_change = on_keyring_change
         self._account_id: Optional[str] = None
-        self.transport = Transport(base_url, lambda: self._keyring.auth_key_hex, max_retries)
+        self._dead_auth_version: Optional[int] = None
+        self.transport = Transport(base_url, lambda: self._keyring.auth_key_hex, max_retries,
+                                   on_unauthorized=self._adopt_next_auth_key)
         self.profiles = Collection(self, "profiles")
         self.contacts = Collection(self, "contacts")
         self.journal = Collection(self, "journal")
@@ -890,6 +902,24 @@ class Client:
         self._notify()
         return nxt.to_state()
 
+    def _adopt_next_auth_key(self) -> bool:
+        """Moves to the next authentication key if the server already uses it:
+        the reply to a rotation can be lost after the server applied it."""
+        nxt = self._keyring.with_auth_version(self._keyring.auth_version + 1)
+        if self._dead_auth_version == nxt.auth_version:
+            return False
+        try:
+            Transport(self.transport.base_url, lambda: nxt.auth_key_hex, 0).request("GET", "/accounts/me")
+        except ApiError as err:
+            if err.status == 401:
+                self._dead_auth_version = nxt.auth_version
+            return False
+        except OSError:
+            return False
+        self._keyring = nxt
+        self._notify()
+        return True
+
     def rotate_encryption_key(self) -> dict[str, Any]:
         """Replaces the encryption key pair with the next version: re-wraps every
         record's DEK, publishes the new public key, and re-issues the grants
@@ -923,7 +953,14 @@ class Client:
 
     def delete_account(self) -> None:
         """Permanently deletes the account and all of its data."""
-        self.transport.request("DELETE", "/accounts/me")
+        self.account()
+        try:
+            self.transport.request("DELETE", "/accounts/me")
+        except ApiError as err:
+            # The key worked a moment ago: an earlier attempt of this request,
+            # still running when it was answered, has deleted the account.
+            if err.status != 401:
+                raise
 
     def _notify(self) -> None:
         if self._on_keyring_change:

@@ -32,6 +32,7 @@ export const MAX_BATCH_SIZE = 250;
 const WRITE_COST = 90; // micro-credits
 export const MAX_TAGS = 5;
 const DEFAULT_MAX_RETRIES = 5;
+const REQUEST_TIMEOUT_MS = 60_000;
 const BACKOFF_BASE_MS = 500;
 const BACKOFF_MAX_MS = 30_000;
 const NULL_FILTER = "null";
@@ -512,11 +513,16 @@ function backoff(attempt: number): number {
 
 /** HTTP transport with authentication and retry on rate limiting. */
 export class Transport {
+  /**
+   * `onUnauthorized` may replace a rejected credential; resolving to true
+   * repeats the request with the new one.
+   */
   constructor(
     readonly baseUrl: string,
     private readonly credential: () => string | undefined,
     private readonly fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis),
     private readonly maxRetries = DEFAULT_MAX_RETRIES,
+    private readonly onUnauthorized?: () => Promise<boolean>,
   ) {}
 
   async request<T>(method: string, path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
@@ -530,10 +536,13 @@ export class Transport {
     const key = options.auth === false ? undefined : this.credential();
     if (key) headers.Authorization = `Bearer ${key}`;
 
+    let recover = key ? this.onUnauthorized : undefined;
     for (let attempt = 0; ; attempt++) {
       let res: globalThis.Response;
+      let text = "";
       try {
-        res = await this.fetchImpl(url, { method, headers, body });
+        res = await this.fetchImpl(url, { method, headers, body, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        text = await res.text();
       } catch (err) {
         if (method === "GET" && attempt < this.maxRetries) {
           await sleep(backoff(attempt));
@@ -546,11 +555,14 @@ export class Transport {
       const refused = res.status === 429 || (res.status === 503 && res.headers.has("Retry-After"));
       if (refused && attempt < this.maxRetries) {
         const retryAfterMs = (Number(res.headers.get("Retry-After")) || 0) * 1000;
-        await res.body?.cancel();
         await sleep(Math.max(retryAfterMs, backoff(attempt)));
         continue;
       }
-      const text = await res.text();
+      if (res.status === 401 && (await recover?.())) {
+        recover = undefined;
+        headers.Authorization = `Bearer ${this.credential()}`;
+        continue;
+      }
       let data: unknown;
       try {
         data = text ? JSON.parse(text) : undefined;
@@ -1053,6 +1065,7 @@ export class Client {
   readonly inbox: Inbox;
   private currentKeyring: Keyring;
   private accountIdPromise?: Promise<string>;
+  private deadAuthVersion?: number;
 
   constructor(keyring: Keyring, private readonly options: ClientOptions = {}) {
     this.currentKeyring = keyring;
@@ -1061,6 +1074,7 @@ export class Client {
       () => this.currentKeyring.authKeyHex,
       options.fetch,
       options.maxRetries,
+      () => this.adoptNextAuthKey(),
     );
     this.profiles = new Collection<Profile>(this, "profiles");
     this.contacts = new Collection<Contact>(this, "contacts");
@@ -1116,6 +1130,24 @@ export class Client {
     }
   }
 
+  /**
+   * Moves to the next authentication key if the server already uses it: the
+   * reply to a rotation can be lost after the server applied it.
+   */
+  private async adoptNextAuthKey(): Promise<boolean> {
+    const next = await this.currentKeyring.withAuthVersion(this.currentKeyring.authVersion + 1);
+    if (this.deadAuthVersion === next.authVersion) return false;
+    try {
+      await new Transport(this.transport.baseUrl, () => next.authKeyHex, this.options.fetch, 0).request("GET", "/accounts/me");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) this.deadAuthVersion = next.authVersion;
+      return false;
+    }
+    this.currentKeyring = next;
+    await this.options.onKeyringChange?.(next.toState());
+    return true;
+  }
+
   /** Replaces the authentication key with the next version. */
   async rotateAuthKey(): Promise<KeyringState> {
     const next = await this.currentKeyring.withAuthVersion(this.currentKeyring.authVersion + 1);
@@ -1168,7 +1200,14 @@ export class Client {
 
   /** Permanently deletes the account and all of its data. */
   async deleteAccount(): Promise<void> {
-    await this.transport.request("DELETE", "/accounts/me");
+    await this.account();
+    try {
+      await this.transport.request("DELETE", "/accounts/me");
+    } catch (err) {
+      // The key worked a moment ago: an earlier attempt of this request, still
+      // running when it was answered, has deleted the account.
+      if (!(err instanceof ApiError && err.status === 401)) throw err;
+    }
   }
 }
 
