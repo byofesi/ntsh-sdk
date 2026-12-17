@@ -559,6 +559,11 @@ export interface RecordRef {
 export interface StoredRecord<T> extends RecordRef {
   payload: T;
   metadata: { schema_version: number };
+  /**
+   * Set on a grant written by another account that cannot be decrypted or
+   * does not match the schema; its payload is then null.
+   */
+  invalid?: string;
 }
 
 interface RawRecord extends RecordRef {
@@ -785,6 +790,36 @@ export class Collection<T> {
   }
 }
 
+/**
+ * Opens an envelope written by another account. Failures are reported rather
+ * than thrown, so one hostile record cannot block the records around it.
+ */
+async function openUntrusted<T>(
+  definition: TableDefinition,
+  payload: unknown,
+  wrappedDek: unknown,
+  privateKeys: CryptoKey[],
+): Promise<{ value: T | null; invalid?: string }> {
+  let value: unknown;
+  try {
+    value = await open(String(payload), String(wrappedDek), privateKeys);
+  } catch {
+    return { value: null, invalid: "payload cannot be decrypted" };
+  }
+  if (validate(definition.payload, value).length) return { value: null, invalid: "payload does not match the schema" };
+  return { value: value as T };
+}
+
+function untrustedRecord<R>(row: RawRecord, opened: { value: unknown; invalid?: string }): R {
+  const { payload: _payload, metadata, ...columns } = row;
+  return {
+    ...columns,
+    payload: opened.value,
+    metadata: { schema_version: Number(metadata?.schema_version) },
+    ...(opened.invalid ? { invalid: opened.invalid } : {}),
+  } as R;
+}
+
 function stringColumns(record: RecordRef | undefined): Columns {
   const out: Columns = {};
   for (const [key, value] of Object.entries(record ?? {})) {
@@ -840,13 +875,31 @@ export class ConnectedAccounts extends Collection<Permissions> {
   protected override async ownSlot(row: RecordRef): Promise<string> {
     return row.grantor_id === (await this.client.accountId()) ? GRANTOR_SLOT : PERMITTED_SLOT;
   }
+
+  /** Grants issued by other accounts are untrusted input. */
+  protected override async decrypt(row: RawRecord): Promise<StoredRecord<Permissions>> {
+    if (row.grantor_id === (await this.client.accountId())) return super.decrypt(row);
+    const keys = await this.client.keyring.privateKeys();
+    const opened = await openUntrusted<Permissions>(this.definition, row.payload, row.metadata?.[PERMITTED_SLOT], keys);
+    return untrustedRecord<StoredRecord<Permissions>>(row, opened);
+  }
 }
 
-export interface InboxMessage extends StoredRecord<InboxPayload> {
+/**
+ * A message. Messages are written by other accounts: one that cannot be
+ * decrypted or does not match the schema has `invalid` set and a null
+ * payload. Valid message text is still untrusted input.
+ */
+export interface InboxMessage extends RecordRef {
   recipient_id: string;
   sender_id: string;
   status: InboxStatus;
+  payload: InboxPayload | null;
+  metadata: { schema_version: number };
+  invalid?: string;
 }
+
+export type ValidInboxMessage = InboxMessage & { payload: InboxPayload };
 
 export interface InboxListOptions extends ListOptions {
   box?: "received" | "sent";
@@ -917,13 +970,18 @@ export class Inbox {
 
   /**
    * Claims pending messages and applies the handler to each, recording its
-   * decision. Messages whose handler returns nothing stay in processing and
-   * return to pending when the claim expires.
+   * decision. Invalid messages are rejected without reaching the handler.
+   * Messages whose handler returns nothing stay in processing and return to
+   * pending when the claim expires.
    */
-  async process(handler: (message: InboxMessage) => InboxDecision | Promise<InboxDecision>, limit = DEFAULT_PAGE_SIZE): Promise<number> {
+  async process(handler: (message: ValidInboxMessage) => InboxDecision | Promise<InboxDecision>, limit = DEFAULT_PAGE_SIZE): Promise<number> {
     const messages = await this.poll(limit);
     for (const message of messages) {
-      const decision = await handler(message);
+      if (message.invalid || message.payload === null) {
+        await this.setStatus(message, "rejected");
+        continue;
+      }
+      const decision = await handler(message as ValidInboxMessage);
       if (decision) await this.setStatus(message, decision);
     }
     return messages.length;
@@ -949,10 +1007,10 @@ export class Inbox {
   }
 
   private async decrypt(row: RawRecord): Promise<InboxMessage> {
-    const { payload, metadata, ...columns } = row;
     const slot = row.recipient_id === (await this.client.accountId()) ? GRANTOR_SLOT : PERMITTED_SLOT;
-    const value = await open<InboxPayload>(payload, String(metadata[slot]), await this.client.keyring.privateKeys());
-    return { ...columns, payload: value, metadata: { schema_version: Number(metadata.schema_version) } } as InboxMessage;
+    const keys = await this.client.keyring.privateKeys();
+    const opened = await openUntrusted<InboxPayload>(this.definition, row.payload, row.metadata?.[slot], keys);
+    return untrustedRecord<InboxMessage>(row, opened);
   }
 }
 

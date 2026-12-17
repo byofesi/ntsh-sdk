@@ -636,6 +636,26 @@ class Collection:
         return record
 
 
+def _open_untrusted(definition: Mapping[str, Any], row: Mapping[str, Any], slot: str,
+                    private_keys: Any) -> Record:
+    """Opens a record written by another account. Failures are reported in
+    ``invalid`` (with a None payload) rather than raised, so one hostile
+    record cannot block the records around it."""
+    record = {k: v for k, v in row.items() if k not in ("payload", "metadata")}
+    metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
+    record["metadata"] = {"schema_version": metadata.get("schema_version")}
+    try:
+        value = open_envelope(str(row.get("payload")), str(metadata.get(slot)), private_keys)
+    except Exception:  # noqa: BLE001 - any failure makes the envelope unusable
+        record.update(payload=None, invalid="payload cannot be decrypted")
+        return record
+    if validate(definition["payload"], value):
+        record.update(payload=None, invalid="payload does not match the schema")
+    else:
+        record["payload"] = value
+    return record
+
+
 class ConnectedAccounts(Collection):
     """Grants that let other accounts send inbox messages to this account.
 
@@ -676,12 +696,21 @@ class ConnectedAccounts(Collection):
     def _own_slot(self, row: Mapping[str, Any]) -> str:
         return _GRANTOR_SLOT if row.get("grantor_id") == self.client.account_id() else _PERMITTED_SLOT
 
+    def _decrypt(self, row: Mapping[str, Any]) -> Record:
+        """Grants issued by other accounts are untrusted input: one that cannot
+        be opened has ``invalid`` set and a None payload."""
+        if row.get("grantor_id") == self.client.account_id():
+            return super()._decrypt(row)
+        return _open_untrusted(self.definition, row, _PERMITTED_SLOT, self.client.keyring.private_keys())
+
 
 class Inbox:
     """Messages between connected accounts.
 
     Permitted accounts send; grantors poll, decide, and record the outcome as
-    the message status.
+    the message status. Messages are written by other accounts: one that
+    cannot be decrypted or does not match the schema has ``invalid`` set and
+    a None payload. Valid message text is still untrusted input.
     """
 
     def __init__(self, client: "Client") -> None:
@@ -736,10 +765,14 @@ class Inbox:
 
     def process(self, handler: Callable[[Record], Optional[str]], limit: int = DEFAULT_PAGE_SIZE) -> int:
         """Claims pending messages and applies the handler to each, recording
-        its decision ("approved" or "rejected"). Messages whose handler returns
-        None stay in processing and return to pending when the claim expires."""
+        its decision ("approved" or "rejected"). Invalid messages are rejected
+        without reaching the handler. Messages whose handler returns None stay
+        in processing and return to pending when the claim expires."""
         messages = self.poll(limit)
         for message in messages:
+            if message.get("invalid") or message.get("payload") is None:
+                self.set_status(message, "rejected")
+                continue
             decision = handler(message)
             if decision:
                 self.set_status(message, decision)
@@ -759,12 +792,8 @@ class Inbox:
         return key
 
     def _decrypt(self, row: Mapping[str, Any]) -> Record:
-        record = {k: v for k, v in row.items() if k not in ("payload", "metadata")}
-        metadata = row["metadata"]
         slot = _GRANTOR_SLOT if row.get("recipient_id") == self.client.account_id() else _PERMITTED_SLOT
-        record["payload"] = open_envelope(row["payload"], metadata[slot], self.client.keyring.private_keys())
-        record["metadata"] = {"schema_version": metadata["schema_version"]}
-        return record
+        return _open_untrusted(self.definition, row, slot, self.client.keyring.private_keys())
 
 
 # ---------------------------------------------------------------------------
