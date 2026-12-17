@@ -1,0 +1,40 @@
+{
+  "rootKey": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "keys": [
+    {
+      "version": 1,
+      "authKey": "f1add72ceaa67bb983b44732d867726c6700b62c9c46c66f5b0cb5f92bb38cfd",
+      "publicKey": "VUip32E8y0ZL9Qo7Eea3RGWnXYD7MHtKaKBy/8/O8Aw="
+    },
+    {
+      "version": 2,
+      "authKey": "bab648aa5a00fa2a8e982a284cac4fa7b2e19a1b6105e9dce6966230a9281782",
+      "publicKey": "4d2HfZ/2Mr+ABz+IRSw8LvDPlMVYmC/RFcOt2o3kFUA="
+    }
+  ],
+  "plaintext": {
+    "first_name": "Ada",
+    "dossier": {
+      "allergies": [
+        "peanuts"
+      ],
+      "other": "ünïcødé ✓"
+    }
+  },
+  "envelopes": {
+    "python": {
+      "payload": "KA7vnchVDbXkkZ/+WbaV+6iaRwVAt5DR81JiOGTRpbiKNa5Xp5QI5guK2XFXhRKSAFia2IawvxC01kme6yDthzJ14jR/Jo38Pd9fPbxFlhJyhHbgpOrHm6/7S5jWyAHoo5zaVWKIqT6qRuijGv8=",
+      "wrappedDeks": [
+        "xP8XIO9TJQgMpiqKTbvPbkRNlCae7Gc2QZlrvZnQuGO5+9U7p+0T1e/Fat8JAHiSMAcxhzaXjVgCZM84Wqrql+pTiRdBuXzzdzrX8u2VZFVxtYlxhJWfk3Lf9KM=",
+        "+XI9NZAAeT5tk0+z00MK8fP34RN67fcBbviK05e2Yjir9ao2GngAd5HpBjj7Oac0o7Z5QYX4TAtUXHPhXSzgRm7MJfb0A4wFPm+l0GBWQ3LRImZhAxmWqohdxmE="
+      ]
+    },
+    "typescript": {
+      "payload": "eeX9iFSWhULx5R9u3sHspuhTLh53BP2l22CGtVxJeCZmnVdpcUAW9w59+oASf7f2gxFCq2n2knjZAy9t8AqMb1vj6w0Ox1zBfeSmoixU8FsRw4j5xUhcuIEWLWEmNWX0KguJhg/ElVnRv0q+Ues=",
+      "wrappedDeks": [
+        "eO55Fj4MMKIyqKaFwtjyJPmAgJ2S24uyP7GGhC/eNgO7GUxvxS9MZfQ8mgwptLFf6yQR9v60LFYpDXmvezBcFt8BfXVuICA65QheYpZDEaDlwWlcYqlqUzPc4cU=",
+        "XR1fiJDqvtagoNkWvP0jO0xWhxPEiqsCDZhiKwiBOTRd8/tf0pWrLBGdEptAdfVECP7RL8UxMHFdsWZzM1TIjypjpi0rjxqKZ80gAqYpLbaKRmdrDJdc3eM73Ks="
+      ]
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "name": "@ntsh/sdk",
+  "version": "1.0.0",
+  "description": "Zero-knowledge client SDK for the ntsh personal AI agent memory API",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/collection.js",
+  "types": "./dist/collection.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/collection.d.ts",
+      "import": "./dist/collection.js"
+    },
+    "./crypto": {
+      "types": "./dist/crypto.d.ts",
+      "import": "./dist/crypto.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/"
+  },
+  "keywords": [
+    "encryption",
+    "zero-knowledge",
+    "ai-agents",
+    "memory",
+    "x25519"
+  ],
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}
