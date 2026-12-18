@@ -1,0 +1,57 @@
+# Publishes to npm when a release tag is pushed: sdk-v<version> publishes
+# typescript/ and mcp-v<version> publishes mcp/. npm trusts this workflow
+# through trusted publishing, so no npm token is stored anywhere.
+#
+# The MCP server is tested against the SDK published on npm, so publish an SDK
+# release first when the MCP server needs it.
+name: Publish
+
+on:
+  push:
+    tags: ["sdk-v*", "mcp-v*"]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Choose the package from the tag
+        id: package
+        run: |
+          case "$GITHUB_REF_NAME" in
+            sdk-v*) echo "dir=typescript" >> "$GITHUB_OUTPUT"; echo "version=${GITHUB_REF_NAME#sdk-v}" >> "$GITHUB_OUTPUT" ;;
+            mcp-v*) echo "dir=mcp" >> "$GITHUB_OUTPUT"; echo "version=${GITHUB_REF_NAME#mcp-v}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Unknown release tag $GITHUB_REF_NAME"; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Check the tag matches package.json
+        working-directory: ${{ steps.package.outputs.dir }}
+        env:
+          TAG_VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          if [ "$version" != "$TAG_VERSION" ]; then
+            echo "::error::The tag says $TAG_VERSION but package.json says $version"
+            exit 1
+          fi
+      - name: Install
+        working-directory: ${{ steps.package.outputs.dir }}
+        run: if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Test
+        working-directory: ${{ steps.package.outputs.dir }}
+        run: npm test
+      - name: Publish
+        working-directory: ${{ steps.package.outputs.dir }}
+        run: npm publish --access public
