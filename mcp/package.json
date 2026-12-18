@@ -1,8 +1,14 @@
 {
-  "name": "@ntsh/mcp",
+  "name": "@ntsh.fyi/mcp",
   "version": "0.1.0",
   "description": "MCP server that lets AI apps read and write a person's NTSH records from their own computer",
   "license": "MIT",
+  "homepage": "https://ntsh.fyi/docs/mcp",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/byofesi/ntsh-sdk.git",
+    "directory": "mcp"
+  },
   "type": "module",
   "bin": {
     "ntsh-mcp": "dist/main.js"
@@ -15,6 +21,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
     "test": "npm run build && node --test test/"
   },
   "keywords": [
@@ -25,7 +32,7 @@
     "memory"
   ],
   "dependencies": {
-    "@ntsh/sdk": "^1.0.0"
+    "@ntsh.fyi/sdk": "^1.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

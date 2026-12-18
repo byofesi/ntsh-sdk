@@ -68,7 +68,7 @@ test("tool calls without keys explain setup instead of failing", async () => {
     { jsonrpc: "2.0", id: "3", method: "tools/call", params: { _meta: META, name: "write_expense", arguments: { amount: "5", colour: "red" } } },
   ]);
   assert.equal(search.result.isError, true);
-  assert.match(search.result.content[0].text, /npx -y @ntsh\/mcp setup/);
+  assert.match(search.result.content[0].text, /npx -y @ntsh\.fyi\/mcp setup/);
   assert.equal(bad.error.code, -32602);
   assert.equal(write.result.isError, true);
   assert.match(write.result.content[0].text, /colour: is not a parameter/);

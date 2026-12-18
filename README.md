@@ -19,7 +19,7 @@ The two languages share wire formats byte-for-byte, verified against
 ### TypeScript
 
 ```ts
-import { Client, Keyring } from "@ntsh/sdk";
+import { Client, Keyring } from "@ntsh.fyi/sdk";
 
 // First run: register and persist the keyring state somewhere safe.
 const { client, account } = await Client.register({
@@ -90,10 +90,8 @@ exponential backoff and jitter, honouring `Retry-After`.
 
 ## Using with MCP
 
-`Client`, `Collection`, `ConnectedAccounts` and `Inbox` are plain classes with
-JSON-friendly inputs and outputs, so a local Model Context Protocol server can
-expose their methods (`list`, `get`, `create`, `update`, `modify`, `delete`,
-`inbox.send`, `inbox.process`, ...) as tools directly.
+The NTSH MCP server in [`mcp/`](mcp) connects AI apps to your records:
+`npx -y @ntsh.fyi/mcp setup`. See https://ntsh.fyi/docs/mcp.
 
 ## Development
 

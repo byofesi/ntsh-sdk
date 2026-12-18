@@ -17,7 +17,7 @@ import {
   type JournalEntry,
   type RecordTable,
   type StoredRecord,
-} from "@ntsh/sdk";
+} from "@ntsh.fyi/sdk";
 import { describeFailure, NotSetUp, problemsMessage, ToolFailure, type Action } from "./errors.js";
 import {
   addDays,
@@ -606,7 +606,7 @@ async function deleteRecord(session: Session, args: Obj): Promise<ToolResult> {
       [
         `Deleted the ${c.noun} ${c.label(shown)}. It contained:`,
         JSON.stringify(shown),
-        `A recovery copy is kept on this computer; the person can restore it with \`npx -y @ntsh/mcp recover\`. If this was a mistake, you can also re-create it with ${c.writeTool} (it gets a new id).`,
+        `A recovery copy is kept on this computer; the person can restore it with \`npx -y @ntsh.fyi/mcp recover\`. If this was a mistake, you can also re-create it with ${c.writeTool} (it gets a new id).`,
       ].join("\n"),
     );
   } catch (err) {

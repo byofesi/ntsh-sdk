@@ -1,8 +1,14 @@
 {
-  "name": "@ntsh/sdk",
+  "name": "@ntsh.fyi/sdk",
   "version": "1.0.0",
   "description": "Zero-knowledge client SDK for the ntsh personal AI agent memory API",
   "license": "MIT",
+  "homepage": "https://ntsh.fyi/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/byofesi/ntsh-sdk.git",
+    "directory": "typescript"
+  },
   "type": "module",
   "main": "./dist/collection.js",
   "types": "./dist/collection.d.ts",
@@ -26,6 +32,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test test/crypto.test.mjs test/untrusted.test.mjs test/retry.test.mjs test/account.test.mjs"
   },

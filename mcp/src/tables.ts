@@ -3,7 +3,7 @@
  * the SDK's table definitions so the two never drift apart.
  */
 
-import { RELATIONSHIPS, STAY_TYPES, TABLES, type Field, type RecordTable } from "@ntsh/sdk";
+import { RELATIONSHIPS, STAY_TYPES, TABLES, type Field, type RecordTable } from "@ntsh.fyi/sdk";
 import { fromMinorUnits, isEmpty, isObject, type Obj } from "./records.js";
 
 export type Filter = { schema: Obj; test: (payload: Obj, value: unknown) => boolean };

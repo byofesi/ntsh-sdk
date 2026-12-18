@@ -3,10 +3,11 @@
  * records before they are changed or deleted.
  */
 
+import { randomBytes } from "node:crypto";
 import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { DEFAULT_BASE_URL, open, seal, type Keyring, type KeyringState, type RecordTable, type StoredRecord } from "@ntsh/sdk";
+import { DEFAULT_BASE_URL, open, seal, type Keyring, type KeyringState, type RecordTable, type StoredRecord } from "@ntsh.fyi/sdk";
 
 export function keyringPath(): string {
   return process.env.NTSH_KEYRING || join(process.env.NTSH_HOME || join(homedir(), ".ntsh"), "keyring.json");
@@ -107,7 +108,8 @@ export async function saveRecoveryCopy(
   const envelope = await seal(payload, [keyring.publicKey]);
   const dir = join(recoveryDir(), table);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = join(dir, `${stamp()}-${id}.json`);
+  // The random part keeps copies of one record made in the same millisecond apart.
+  const file = join(dir, `${stamp()}-${id}-${randomBytes(4).toString("hex")}.json`);
   const copy: Omit<RecoveryCopy, "file"> = {
     format: 1,
     table,

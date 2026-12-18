@@ -10,9 +10,9 @@ const { version } = createRequire(import.meta.url)("../package.json") as { versi
 
 const HELP = `ntsh-mcp ${version}: NTSH for AI apps
 
-  npx -y @ntsh/mcp setup              connect this computer to your NTSH account
-  npx -y @ntsh/mcp status             show the account and balance this computer uses
-  npx -y @ntsh/mcp recover [number]   list or restore records the plug-in changed or deleted
+  npx -y @ntsh.fyi/mcp setup              connect this computer to your NTSH account
+  npx -y @ntsh.fyi/mcp status             show the account and balance this computer uses
+  npx -y @ntsh.fyi/mcp recover [number]   list or restore records the plug-in changed or deleted
 
 AI apps start the server themselves. How to add it to yours: ${DOCS_URL}`;
 

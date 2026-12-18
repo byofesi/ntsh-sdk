@@ -3,9 +3,9 @@
  * wrong and what to do next.
  */
 
-import { ApiError, ValidationError } from "@ntsh/sdk";
+import { ApiError, ValidationError } from "@ntsh.fyi/sdk";
 
-export const SETUP_COMMAND = "npx -y @ntsh/mcp setup";
+export const SETUP_COMMAND = "npx -y @ntsh.fyi/mcp setup";
 
 /** A failure whose message is ready to show the model. */
 export class ToolFailure extends Error {}

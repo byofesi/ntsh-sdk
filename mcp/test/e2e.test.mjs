@@ -3,12 +3,15 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { Client } from "@ntsh/sdk";
+import { isDeepStrictEqual } from "node:util";
+import { Client, Keyring } from "@ntsh.fyi/sdk";
+import { listRecoveryCopies, openRecoveryCopy } from "../dist/store.js";
 
 const URL = process.env.NTSH_E2E_URL;
 const SECRET = process.env.NTSH_E2E_WEBHOOK_SECRET;
@@ -44,9 +47,9 @@ async function newAccount(credits) {
 
 /** A running plug-in, spoken to over stdio as an AI app would. */
 class Plugin {
-  constructor(home) {
+  constructor(home, api = URL) {
     this.child = spawn(process.execPath, [MAIN, "serve"], {
-      env: { ...process.env, NTSH_HOME: home, NTSH_API_URL: URL },
+      env: { ...process.env, NTSH_HOME: home, NTSH_API_URL: api },
       stdio: ["pipe", "pipe", "inherit"],
     });
     this.pending = new Map();
@@ -284,5 +287,226 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     assert.match(r.out, /previous keys file was kept/);
     assert.equal(readdirSync(fresh).filter((f) => f.endsWith(".bak")).length, 1);
     assert.match(cli(fresh, ["status"]).out, new RegExp(other.account.id));
+  });
+
+  // -------------------------------------------------------------------------
+  // Data safety: a record only loses what was explicitly asked for, and
+  // everything it loses can be recovered.
+  // -------------------------------------------------------------------------
+
+  process.env.NTSH_HOME = home;
+  const keyring = await Keyring.fromState(state);
+  const copiesOf = (id) => listRecoveryCopies().filter((c) => c.id === id);
+
+  await t.test("random edits: the record always matches what was asked, and every replaced value is recoverable", async () => {
+    const seed = Number(process.env.NTSH_E2E_SEED) || Date.now() % 1_000_000;
+    let s = seed;
+    const rand = () => {
+      s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+      return s / 4294967296;
+    };
+    const pick = (list) => list[Math.floor(rand() * list.length)];
+    const ALLERGIES = ["pollen", "peanuts", "dust", "shellfish", "latex", "mold"];
+    const OTHERS = ["Likes jazz", "Plays piano", "Speaks French"];
+    const BIRTHDAYS = ["2010-01-02", "2011-03-04"];
+    const METHODS = [
+      { type: "email", label: "personal", value: "rae@example.com", primary: true },
+      { type: "phone", label: "personal", value: "+15550000001", primary: false },
+    ];
+
+    const model = { first_name: "Rae", dossier: { allergies: ["pollen"] } };
+    const created = ref(await plugin.ok("write_profile", structuredClone(model)));
+    const id = created.id;
+    const versions = [created.updated_at];
+    const snapshots = [];
+    const norm = (r) => ({
+      first_name: r.first_name,
+      birthday: r.birthday,
+      allergies: r.dossier?.allergies?.length ? r.dossier.allergies : undefined,
+      other: r.dossier?.other,
+      methods: r.dossier?.contact_methods?.length ? r.dossier.contact_methods : undefined,
+    });
+    const addAllergy = (x) => (m) => {
+      if (!m.dossier.allergies.includes(x)) m.dossier.allergies.push(x);
+    };
+
+    const ops = {
+      add: () => {
+        const x = pick(ALLERGIES);
+        return { args: { dossier: { allergies: [x] } }, ok: true, apply: addAllergy(x) };
+      },
+      resendWholeList: () => {
+        const x = pick(ALLERGIES);
+        return { args: { dossier: { allergies: [...model.dossier.allergies, x] } }, ok: true, apply: addAllergy(x) };
+      },
+      replaceWithoutAsking: () => {
+        const y = pick(OTHERS);
+        const cur = model.dossier.other;
+        return { args: { dossier: { other: y } }, ok: cur === undefined || cur === y, apply: (m) => (m.dossier.other = y) };
+      },
+      replaceAsked: () => {
+        const y = pick(OTHERS);
+        const cur = model.dossier.other;
+        return { args: { dossier: { other: y }, overwrite: ["dossier.other"] }, ok: true, lossy: cur !== undefined && cur !== y, apply: (m) => (m.dossier.other = y) };
+      },
+      remove: () => {
+        const list = model.dossier.allergies;
+        const absent = ALLERGIES.filter((a) => !list.includes(a));
+        const real = list.length > 0 && (rand() < 0.7 || absent.length === 0);
+        const x = real ? pick(list) : pick(absent);
+        return { args: { remove: { "dossier.allergies": [x] } }, ok: real, lossy: real, apply: (m) => m.dossier.allergies.splice(m.dossier.allergies.indexOf(x), 1) };
+      },
+      clearText: () => ({ args: { clear: ["dossier.other"] }, ok: true, lossy: model.dossier.other !== undefined, apply: (m) => delete m.dossier.other }),
+      sendNull: () => ({ args: { birthday: null }, ok: model.birthday === undefined, apply: () => {} }),
+      setDate: () => {
+        const b = pick(BIRTHDAYS);
+        return { args: { birthday: b }, ok: model.birthday === undefined || model.birthday === b, apply: (m) => (m.birthday = b) };
+      },
+      replaceDateAsked: () => {
+        const b = pick(BIRTHDAYS);
+        return { args: { birthday: b }, ok: true, lossy: model.birthday !== undefined && model.birthday !== b, apply: (m) => (m.birthday = b), extra: { overwrite: ["birthday"] } };
+      },
+      clearDate: () => ({ args: { clear: ["birthday"] }, ok: true, lossy: model.birthday !== undefined, apply: (m) => delete m.birthday }),
+      replaceWholeList: () => {
+        const x = pick(ALLERGIES);
+        return { args: { dossier: { allergies: [x] }, overwrite: ["dossier.allergies"] }, ok: model.dossier.allergies.length === 0, apply: addAllergy(x) };
+      },
+      addObject: () => {
+        const cm = pick(METHODS);
+        return {
+          args: { dossier: { contact_methods: [cm] } },
+          ok: true,
+          apply: (m) => {
+            const list = (m.dossier.contact_methods ??= []);
+            if (!list.some((c) => isDeepStrictEqual(c, cm))) list.push(structuredClone(cm));
+          },
+        };
+      },
+      staleReplace: () => {
+        if (versions.length < 2 || model.dossier.other === undefined) return undefined;
+        const y = OTHERS.find((o) => o !== model.dossier.other);
+        return { args: { dossier: { other: y }, overwrite: ["dossier.other"] }, seen: versions.at(-2), ok: false, apply: () => {} };
+      },
+      staleAdd: () => {
+        if (versions.length < 2) return undefined;
+        const x = pick(ALLERGIES);
+        return { args: { dossier: { allergies: [x] } }, seen: versions.at(-2), ok: true, apply: addAllergy(x) };
+      },
+    };
+
+    const names = Object.keys(ops);
+    for (let step = 0; step < 80; step++) {
+      const name = pick(names);
+      const op = ops[name]();
+      if (!op) continue;
+      const args = { ...op.args, ...op.extra };
+      const before = structuredClone(model);
+      const where = `seed ${seed}, step ${step}, ${name} ${JSON.stringify(args)}`;
+      const result = await plugin.call("write_profile", { id, updated_at: op.seen ?? versions.at(-1), ...args });
+      assert.equal(result.isError, !op.ok, `${where}: ${result.text}`);
+      if (op.ok) op.apply(model);
+      if (op.ok && op.lossy) snapshots.push(before);
+      const [stored] = records(await plugin.ok("search_profiles", { id }));
+      assert.deepEqual(norm(stored), norm(model), `${where}: the stored record differs from what was asked`);
+      if (!op.ok) assert.equal(stored.updated_at, versions.at(-1), `${where}: a refused change saved something`);
+      if (stored.updated_at !== versions.at(-1)) versions.push(stored.updated_at);
+      assert.equal(copiesOf(id).length, snapshots.length, `${where}: one recovery copy per replacement or removal`);
+    }
+    const copies = copiesOf(id).reverse();
+    for (const [i, copy] of copies.entries()) {
+      assert.deepEqual(norm(await openRecoveryCopy(keyring, copy)), norm(snapshots[i]), `seed ${seed}: copy ${i} holds the version before its change`);
+    }
+    t.diagnostic(`seed ${seed}: ${versions.length - 1} saved changes, ${copies.length} recovery copies`);
+  });
+
+  await t.test("two apps editing one entry at once: both additions survive, only one replacement wins", async () => {
+    const second = new Plugin(home);
+    t.after(() => second.close());
+    const entry = ref(await plugin.ok("write_journal_entry", { date: daysAgo(4), other: "Start" }));
+    const added = await Promise.all([
+      plugin.call("write_journal_entry", { id: entry.id, updated_at: entry.updated_at, meals: [{ time: "07:00", meal: ["eggs"] }] }),
+      second.call("write_journal_entry", { id: entry.id, updated_at: entry.updated_at, meals: [{ time: "19:00", meal: ["rice"] }] }),
+    ]);
+    for (const r of added) assert.equal(r.isError, false, r.text);
+    let [stored] = records(await plugin.ok("search_journal", { id: entry.id }));
+    assert.deepEqual(stored.meals.map((m) => m.time).sort(), ["07:00", "19:00"]);
+
+    const replaced = await Promise.all([
+      plugin.call("write_journal_entry", { id: entry.id, updated_at: stored.updated_at, other: "From app one", overwrite: ["other"] }),
+      second.call("write_journal_entry", { id: entry.id, updated_at: stored.updated_at, other: "From app two", overwrite: ["other"] }),
+    ]);
+    const winners = replaced.filter((r) => !r.isError);
+    assert.equal(winners.length, 1, replaced.map((r) => r.text).join("\n---\n"));
+    assert.match(replaced.find((r) => r.isError).text, /changed after you read it|changed while saving/);
+    [stored] = records(await plugin.ok("search_journal", { id: entry.id }));
+    assert.equal(stored.other, replaced[0].isError ? "From app two" : "From app one");
+    assert.equal(copiesOf(entry.id).length, 1, "only the winning change left a recovery copy");
+    assert.equal((await openRecoveryCopy(keyring, copiesOf(entry.id)[0])).other, "Start");
+  });
+
+  await t.test("a save whose reply is lost is reported as unclear, and its recovery copy is kept", async () => {
+    let dropNextUpdate = false;
+    const proxy = createServer(async (req, res) => {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !["host", "connection", "content-length", "transfer-encoding"].includes(k)));
+      const upstream = await fetch(URL + req.url, { method: req.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined });
+      const body = Buffer.from(await upstream.arrayBuffer());
+      if (dropNextUpdate && req.method === "PATCH") {
+        dropNextUpdate = false;
+        req.socket.destroy();
+        return;
+      }
+      const out = {};
+      upstream.headers.forEach((v, k) => {
+        if (!["content-encoding", "content-length", "transfer-encoding", "connection"].includes(k)) out[k] = v;
+      });
+      res.writeHead(upstream.status, out).end(body);
+    });
+    await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    const viaProxy = new Plugin(home, `http://127.0.0.1:${proxy.address().port}`);
+    t.after(async () => {
+      await viaProxy.close();
+      proxy.close();
+    });
+    const expense = ref(await viaProxy.ok("write_expense", { date: daysAgo(5), amount: "20", currency: "USD", merchant: "Bakery" }));
+    dropNextUpdate = true;
+    const r = await viaProxy.call("write_expense", { id: expense.id, updated_at: expense.updated_at, merchant: "Corner Bakery", overwrite: ["merchant"] });
+    assert.equal(r.isError, true, r.text);
+    assert.match(r.text, /could not be reached.*unclear whether this was saved/s);
+    const [stored] = records(await viaProxy.ok("search_expenses", { id: expense.id }));
+    assert.equal(stored.merchant, "Corner Bakery", "the server did save it");
+    assert.equal(copiesOf(expense.id).length, 1);
+    assert.equal((await openRecoveryCopy(keyring, copiesOf(expense.id)[0])).merchant, "Bakery");
+  });
+
+  await t.test("if a recovery copy cannot be written, replacements and deletes are refused; additions still work", async () => {
+    const blocked = mkdtempSync(join(tmpdir(), "ntsh-mcp-blocked-"));
+    writeFileSync(join(blocked, "keyring.json"), JSON.stringify(state));
+    writeFileSync(join(blocked, "recovery"), "a file where the recovery folder should be");
+    const p = new Plugin(blocked);
+    t.after(() => p.close());
+    const lou = ref(await p.ok("write_profile", { first_name: "Lou", dossier: { other: "Tea" } }));
+    await p.fails("write_profile", { id: lou.id, updated_at: lou.updated_at, dossier: { other: "Coffee" }, overwrite: ["dossier.other"] }, /recovery copy of the profile could not be written/);
+    await p.fails("delete_record", { table: "profiles", id: lou.id, updated_at: lou.updated_at }, /recovery copy could not be written/);
+    const [stored] = records(await p.ok("search_profiles", { id: lou.id }));
+    assert.equal(stored.dossier.other, "Tea");
+    assert.equal(stored.updated_at, lou.updated_at);
+    await p.ok("write_profile", { id: lou.id, updated_at: lou.updated_at, dossier: { allergies: ["dust"] } });
+  });
+
+  await t.test("a damaged keys file stops all tools and is kept when setup replaces it", async () => {
+    const damaged = mkdtempSync(join(tmpdir(), "ntsh-mcp-damaged-"));
+    writeFileSync(join(damaged, "keyring.json"), "{not json");
+    const p = new Plugin(damaged);
+    t.after(() => p.close());
+    await p.fails("search_profiles", {}, /keys file .* cannot be used/);
+    assert.equal(readFileSync(join(damaged, "keyring.json"), "utf8"), "{not json");
+    const r = cli(damaged, ["setup"], `1\n${JSON.stringify(state)}\n`);
+    assert.equal(r.code, 0, r.out);
+    const backups = readdirSync(damaged).filter((f) => f.endsWith(".bak"));
+    assert.equal(backups.length, 1);
+    assert.equal(readFileSync(join(damaged, backups[0]), "utf8"), "{not json");
+    await p.ok("search_profiles", {});
   });
 });
