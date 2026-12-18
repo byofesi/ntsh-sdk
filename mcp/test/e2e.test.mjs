@@ -23,7 +23,12 @@ const hex = () => randomUUID().replaceAll("-", "");
 async function fund(tag, credits = 100) {
   const body = JSON.stringify({
     type: "order.paid",
-    data: { id: `ord_${hex()}`, status: "paid", product_id: `prod_${credits}`, metadata: { deposit_tag: tag } },
+    data: {
+      id: `ord_${hex()}`,
+      status: "paid",
+      product: { id: `prod_${credits}`, metadata: { credits } },
+      metadata: { deposit_tag: tag },
+    },
   });
   const id = `msg_${hex()}`;
   const ts = String(Math.floor(Date.now() / 1000));
