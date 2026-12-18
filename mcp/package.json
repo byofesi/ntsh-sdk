@@ -1,0 +1,34 @@
+{
+  "name": "@ntsh/mcp",
+  "version": "0.1.0",
+  "description": "MCP server that lets AI apps read and write a person's NTSH records from their own computer",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "ntsh-mcp": "dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "zero-knowledge",
+    "ai-agents",
+    "memory"
+  ],
+  "dependencies": {
+    "@ntsh/sdk": "^1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  }
+}

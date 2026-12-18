@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import test from "node:test";
+import { parseKeysInput } from "../dist/cli.js";
+import { serve } from "../dist/protocol.js";
+import { handlers } from "../dist/server.js";
+
+process.env.NTSH_HOME = mkdtempSync(join(tmpdir(), "ntsh-mcp-test-"));
+const META = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+
+async function exchange(messages) {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let text = "";
+  output.on("data", (chunk) => (text += chunk));
+  const done = serve(handlers("0.0.0"), input, output);
+  for (const m of messages) input.write(typeof m === "string" ? `${m}\n` : `${JSON.stringify(m)}\n`);
+  input.end();
+  await done;
+  return text.trim().split("\n").map((line) => JSON.parse(line)).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+}
+
+test("discover, list and version checks", async () => {
+  const [discover, tools, resources, legacy, missing, unknown, parse] = await exchange([
+    { jsonrpc: "2.0", id: "1", method: "server/discover", params: { _meta: META } },
+    { jsonrpc: "2.0", id: "2", method: "tools/list", params: { _meta: META } },
+    { jsonrpc: "2.0", id: "3", method: "resources/list", params: { _meta: META } },
+    { jsonrpc: "2.0", id: "4", method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {} } },
+    { jsonrpc: "2.0", id: "5", method: "tools/list", params: {} },
+    { jsonrpc: "2.0", id: "6", method: "prompts/list", params: { _meta: META } },
+    "{not json",
+    { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: "9" } },
+  ]);
+  assert.equal(discover.result.resultType, "complete");
+  assert.deepEqual(discover.result.supportedVersions, ["2026-07-28"]);
+  assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].name, "ntsh");
+  assert.ok(discover.result.instructions.includes("updated_at"));
+  const names = tools.result.tools.map((t) => t.name);
+  assert.deepEqual(names, [
+    "check_account",
+    "search_profiles", "write_profile",
+    "search_contacts", "write_contact",
+    "search_journal", "write_journal_entry",
+    "search_stays", "write_stay",
+    "search_expenses", "write_expense",
+    "delete_record",
+  ]);
+  for (const t of tools.result.tools) {
+    assert.equal(t.inputSchema.type, "object");
+    assert.ok(t.description.length > 40);
+  }
+  assert.equal(tools.result.ttlMs, 3_600_000);
+  assert.equal(resources.result.resources.length, 15);
+  assert.equal(legacy.error.code, -32022);
+  assert.deepEqual(legacy.error.data.supported, ["2026-07-28"]);
+  assert.equal(missing.error.code, -32022);
+  assert.equal(unknown.error.code, -32601);
+  assert.equal(parse.error.code, -32700);
+});
+
+test("tool calls without keys explain setup instead of failing", async () => {
+  const [search, bad, write] = await exchange([
+    { jsonrpc: "2.0", id: "1", method: "tools/call", params: { _meta: META, name: "search_profiles", arguments: {} } },
+    { jsonrpc: "2.0", id: "2", method: "tools/call", params: { _meta: META, name: "nope", arguments: {} } },
+    { jsonrpc: "2.0", id: "3", method: "tools/call", params: { _meta: META, name: "write_expense", arguments: { amount: "5", colour: "red" } } },
+  ]);
+  assert.equal(search.result.isError, true);
+  assert.match(search.result.content[0].text, /npx -y @ntsh\/mcp setup/);
+  assert.equal(bad.error.code, -32602);
+  assert.equal(write.result.isError, true);
+  assert.match(write.result.content[0].text, /colour: is not a parameter/);
+});
+
+test("keys can be pasted as JSON or a bare root key", () => {
+  const root = "ab".repeat(32);
+  assert.deepEqual(parseKeysInput(`{"rootKey":"${root}","authVersion":2,"encryptionVersion":3}`), {
+    rootKey: root,
+    authVersion: 2,
+    encryptionVersion: 3,
+  });
+  assert.deepEqual(parseKeysInput(root.toUpperCase()), { rootKey: root, authVersion: 1, encryptionVersion: 1 });
+  assert.throws(() => parseKeysInput(`{"rootKey":"${root}"`), /incomplete/);
+  assert.throws(() => parseKeysInput("hello"), /neither/);
+});
