@@ -68,12 +68,19 @@ class Tally {
   readonly cells = new Map<string, Map<string, Cell>>();
   readonly excluded = new Map<string, number>();
 
-  /** With history, values are also given per date. */
-  constructor(readonly history = false) {}
+  /**
+   * With history, values are also given per date. Without splits, values are
+   * given for the whole range only, not by day of week or month.
+   */
+  constructor(
+    readonly history = false,
+    readonly splits = true,
+  ) {}
 
   /** Adds an observation from one record to every group its date belongs to. */
   add(source: Source, category: string, value = 1, counts: Record<string, number> = {}): void {
-    const groups = ["all", `w:${weekday(source.date)}`, `m:${month(source.date)}`];
+    const groups = ["all"];
+    if (this.splits) groups.push(`w:${weekday(source.date)}`, `m:${month(source.date)}`);
     if (this.history) groups.push(`d:${source.date}`);
     for (const group of groups) {
       let categories = this.cells.get(group);
@@ -134,8 +141,10 @@ function render(spec: Spec, tally: Tally, months: string[]): Obj {
   const out: Obj = { id: spec.id, question: spec.question, ...spec.extra, unit: spec.unit, axes: spec.axes };
   if (categories) out.categories = categories.map(label);
   out.all = group("all");
-  out.by_day_of_week = WEEKDAYS.map((day) => ({ label: day, ...group(`w:${day}`) }));
-  out.by_month = months.map((m) => ({ label: m, ...group(`m:${m}`) }));
+  if (tally.splits) {
+    out.by_day_of_week = WEEKDAYS.map((day) => ({ label: day, ...group(`w:${day}`) }));
+    out.by_month = months.map((m) => ({ label: m, ...group(`m:${m}`) }));
+  }
   if (tally.history) {
     const dates = [...tally.cells.keys()].filter((g) => g.startsWith("d:")).sort();
     out.by_date = dates.map((g) => ({ label: g.slice(2), ...group(g) }));
@@ -383,7 +392,8 @@ function expenses(sources: Source[], months: string[]): Obj[] {
       continue;
     }
     let tallies = byCurrency.get(currency);
-    if (!tallies) byCurrency.set(currency, (tallies = { total: new Tally(), category: new Tally(), merchant: new Tally() }));
+    // Merchants are many and mostly visited rarely, so their totals cover the whole range only.
+    if (!tallies) byCurrency.set(currency, (tallies = { total: new Tally(), category: new Tally(), merchant: new Tally(false, false) }));
     const cat = typeof category === "string" && category.trim() ? category : undefined;
     const shop = typeof merchant === "string" && merchant.trim() ? merchant : undefined;
     if (cat) spellings([cat], categoryLabels);

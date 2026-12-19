@@ -819,7 +819,7 @@ export const TOOLS: Tool[] = [
         "days gives how many of each weekday and month the range contains and how many records fall on them. Counts and totals only: no averages or medians. " +
         "Sleep that stops at or before its start time stopped the next day. Expense amounts are totals per currency in normal units; label null means no category or merchant. " +
         "Topics: meals (times, completion), sleep (intervals, start times, durations, hours slept), learning (attitudes; with subject, that subject's attitude and aptitude history), " +
-        "symptoms (most common; with symptom, its history), expenses (total, by category, by merchant).",
+        "symptoms (most common; with symptom, its history), expenses (total, by category, by merchant; merchant totals cover the whole range only).",
       inputSchema: INSIGHTS_SCHEMA,
       annotations: READ_ONLY,
     },

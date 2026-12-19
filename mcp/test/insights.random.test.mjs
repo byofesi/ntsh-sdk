@@ -84,7 +84,8 @@ function build(h, topic, extra = {}) {
 /** Every split of an insight adds up to its value for the whole range. */
 function checkParts(i) {
   const close = (a, b, slack) => assert.ok(Math.abs(a - b) <= slack + 1e-9, `${i.id}: ${a} vs ${b}`);
-  const splits = [i.by_day_of_week, i.by_month, ...(i.by_date ? [i.by_date] : [])];
+  const splits = [i.by_day_of_week, i.by_month, i.by_date].filter(Boolean);
+  assert.equal(splits.length === 0, i.id === "spending_by_merchant", `${i.id}: which insights have splits`);
   const rounding = i.unit === "hours" ? 0.005 : i.currency ? 1e-6 : 0;
   for (const groups of splits) {
     assert.equal(sum(groups.map((g) => g.entries)), i.all.entries, `${i.id} entries`);

@@ -291,6 +291,8 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     assert.deepEqual(find(spending, "spending_total", "USD").all, { value: 13, entries: 1 });
     assert.deepEqual(find(spending, "spending_by_category", "JPY").all.values, [{ label: null, value: 1200, entries: 1 }]);
     assert.deepEqual(find(spending, "spending_by_merchant", "USD").all.values, [{ label: "Cafe Luna", value: 13, entries: 1 }]);
+    assert.equal(find(spending, "spending_by_merchant", "USD").by_month, undefined);
+    assert.equal(find(spending, "spending_by_category", "USD").by_day_of_week.length, 7);
     assert.deepEqual((await insights({ topic: "expenses", profile: "Mia" })).insights.map((i) => i.currency), ["USD", "USD", "USD"]);
     const longer = await insights({ topic: "expenses", date_from: daysAgo(800) });
     assert.deepEqual(find(longer, "spending_total", "EUR").all, { value: 40, entries: 1 });

@@ -27,7 +27,7 @@ test("the range is described by weekday and calendar month", () => {
     { label: "2026-11", days_in_range: 11, records: 1 },
     { label: "2026-12", days_in_range: 19, records: 1 },
   ]);
-  for (const i of result.insights) {
+  for (const i of [...result.insights, ...run([src("x", "2026-12-01", { amount: 5, currency: "USD" })], { topic: "expenses" }).insights.slice(0, 2)]) {
     assert.equal(i.by_day_of_week.length, 7);
     assert.deepEqual(i.by_month.map((m) => m.label), ["2026-11", "2026-12"]);
   }
@@ -227,8 +227,10 @@ test("expenses: totals per currency, by category and merchant, never mixed", () 
     { label: "Groceries", value: 17.5, entries: 2 },
     { label: null, value: 9.99, entries: 1 },
   ]);
+  assert.equal(categories.by_month.length, 2);
   const merchants = insight(result, "spending_by_merchant", "USD");
   assert.deepEqual(merchants.all.values.map((v) => [v.label, v.value]), [["Konbini", 22.49], [null, 5]]);
+  assert.deepEqual([merchants.by_day_of_week, merchants.by_month, merchants.by_date], [undefined, undefined, undefined]);
   assert.deepEqual(insight(result, "spending_total", "JPY").all, { value: 1200, entries: 1 });
 
   const none = run([src("x0", "2026-11-29", { currency: "USD" })], { topic: "expenses" }).insights;
