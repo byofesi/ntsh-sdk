@@ -35,7 +35,8 @@ const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")
 /** Sleep usually starts in the evening, so its hours run from noon to noon. */
 const NOON_HOURS = [...HOURS.slice(12), ...HOURS.slice(0, 12)];
 const DURATIONS = Array.from({ length: 24 }, (_, h) => `${h}–${h + 1} h`);
-const DAY_MINUTES = 24 * 60;
+const HOUR_SECONDS = 3600;
+const DAY_SECONDS = 24 * HOUR_SECONDS;
 /** Category key for expenses without a category or merchant; shown with the label null. */
 const NONE = "";
 
@@ -45,13 +46,13 @@ const objects = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(isObject) : 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string" && s.trim() !== "") : []);
 const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
 
-/** Minutes after midnight for "HH:MM" or "HH:MM:SS". */
-function minutes(time: unknown): number | undefined {
+/** Seconds after midnight for "HH:MM" or "HH:MM:SS"; whole seconds keep sums exact in any order. */
+function seconds(time: unknown): number | undefined {
   const m = typeof time === "string" ? /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(time) : null;
-  return m ? Number(m[1]) * 60 + Number(m[2]) + Number(m[3] ?? 0) / 60 : undefined;
+  return m ? Number(m[1]) * HOUR_SECONDS + Number(m[2]) * 60 + Number(m[3] ?? 0) : undefined;
 }
 
-const hourOf = (mins: number) => HOURS[Math.floor(mins / 60)];
+const hourOf = (secs: number) => HOURS[Math.floor(secs / HOUR_SECONDS)];
 
 // ---------------------------------------------------------------------------
 // Tallies: values per group (all, a weekday, a month or a date) and category
@@ -87,6 +88,11 @@ class Tally {
 
   exclude(reason: string): void {
     this.excluded.set(reason, (this.excluded.get(reason) ?? 0) + 1);
+  }
+
+  /** Records left out and why, in alphabetical order of the reasons. */
+  exclusions(): { reason: string; count: number }[] {
+    return [...this.excluded].sort(([a], [b]) => a.localeCompare(b)).map(([reason, count]) => ({ reason, count }));
   }
 }
 
@@ -134,7 +140,7 @@ function render(spec: Spec, tally: Tally, months: string[]): Obj {
     const dates = [...tally.cells.keys()].filter((g) => g.startsWith("d:")).sort();
     out.by_date = dates.map((g) => ({ label: g.slice(2), ...group(g) }));
   }
-  if (tally.excluded.size) out.excluded = [...tally.excluded].map(([reason, n]) => ({ reason, count: n }));
+  if (tally.excluded.size) out.excluded = tally.exclusions();
   return out;
 }
 
@@ -154,15 +160,15 @@ function meals(sources: Source[], months: string[]): Obj[] {
   const share = new Tally();
   for (const source of sources) {
     for (const meal of objects(source.payload.meals)) {
-      const mins = minutes(meal.time);
+      const time = seconds(meal.time);
       const answered = typeof meal.ate_well === "boolean";
       const completed = meal.ate_well === true ? 1 : 0;
-      if (mins === undefined) {
+      if (time === undefined) {
         times.exclude("no time");
         byTime.exclude("no time");
       } else {
-        times.add(source, hourOf(mins));
-        if (answered) byTime.add(source, hourOf(mins), completed, { out_of: 1 });
+        times.add(source, hourOf(time));
+        if (answered) byTime.add(source, hourOf(time), completed, { out_of: 1 });
         else byTime.exclude("no ate_well answer");
       }
       if (answered) share.add(source, "", completed, { out_of: 1 });
@@ -208,8 +214,8 @@ function sleep(sources: Source[], months: string[]): Obj[] {
   const hours = new Tally();
   for (const source of sources) {
     for (const interval of objects(source.payload.sleep)) {
-      const start = minutes(interval.start);
-      const stop = minutes(interval.stop);
+      const start = seconds(interval.start);
+      const stop = seconds(interval.stop);
       if (start === undefined && stop === undefined) intervals.exclude("no start or stop time");
       else intervals.add(source, "");
       if (start === undefined) starts.exclude("no start time");
@@ -222,14 +228,14 @@ function sleep(sources: Source[], months: string[]): Obj[] {
         continue;
       }
       // A stop at or before the start time is on the next day.
-      const length = (stop - start + DAY_MINUTES) % DAY_MINUTES;
+      const length = (stop - start + DAY_SECONDS) % DAY_SECONDS;
       if (length === 0) {
         durations.exclude("same start and stop time");
         hours.exclude("same start and stop time");
         continue;
       }
-      durations.add(source, DURATIONS[Math.floor(length / 60)]);
-      hours.add(source, "", length / 60, { intervals: 1 });
+      durations.add(source, DURATIONS[Math.floor(length / HOUR_SECONDS)]);
+      hours.add(source, "", length, { intervals: 1 });
     }
   }
   return [
@@ -250,7 +256,7 @@ function sleep(sources: Source[], months: string[]): Obj[] {
         question: "What is the total number of hours slept across sleep intervals?",
         unit: "hours",
         axes: { value: "Hours slept" },
-        point: (cell) => ({ value: round(cell?.value ?? 0, 2), intervals: cell?.counts.intervals ?? 0 }),
+        point: (cell) => ({ value: round((cell?.value ?? 0) / HOUR_SECONDS, 2), intervals: cell?.counts.intervals ?? 0 }),
       },
       hours,
       months,
@@ -408,7 +414,7 @@ function expenses(sources: Source[], months: string[]): Obj[] {
   }
   if (!out.length) {
     const none: Obj = { id: "spending_total", question: "How much was spent?", needs: "Expenses with an amount and a currency in this date range." };
-    if (skipped.excluded.size) none.excluded = [...skipped.excluded].map(([reason, n]) => ({ reason, count: n }));
+    if (skipped.excluded.size) none.excluded = skipped.exclusions();
     out.push(none);
   }
   return out;

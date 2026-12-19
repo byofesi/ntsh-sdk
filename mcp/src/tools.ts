@@ -641,14 +641,18 @@ async function deleteRecord(session: Session, args: Obj): Promise<ToolResult> {
   }
 }
 
-/** Longest date range for insights, about ten years, which keeps the monthly values a readable size. */
-const MAX_INSIGHT_DAYS = 3660;
+/** Longest date range for insights, about five years, which keeps the monthly values a readable size. */
+const MAX_INSIGHT_DAYS = 1830;
 
 const INSIGHTS_SCHEMA: Obj = {
   type: "object",
   properties: {
     topic: { type: "string", enum: [...TOPICS], description: "meals, sleep, learning or symptoms (from journal entries), or expenses." },
-    date_from: { type: "string", pattern: DATE_RE.source, description: "First day, YYYY-MM-DD. Default: 29 days before date_to, so 30 days in all." },
+    date_from: {
+      type: "string",
+      pattern: DATE_RE.source,
+      description: `First day, YYYY-MM-DD. Default: 29 days before date_to, so 30 days in all. The range can span at most ${MAX_INSIGHT_DAYS} days (about 5 years).`,
+    },
     date_to: { type: "string", pattern: DATE_RE.source, description: "Last day, YYYY-MM-DD. Default: today." },
     profile: { type: "string", description: "Only records of this profile (name or id). Leave out to include every record." },
     subject: { type: "string", description: "Learning only: a lesson subject, for that subject's attitude and aptitude history." },
@@ -670,7 +674,7 @@ async function getInsights(session: Session, args: Obj): Promise<ToolResult> {
   }
   if (!problems.length && from > to) problems.push("date_from: must not be after date_to");
   if (!problems.length && addDays(from, MAX_INSIGHT_DAYS) <= to) {
-    problems.push(`date_from: the dates can span at most ${MAX_INSIGHT_DAYS} days (about 10 years); split longer periods into several calls`);
+    problems.push(`date_from: the dates can span at most ${MAX_INSIGHT_DAYS} days (about 5 years); split longer periods into several calls`);
   }
   for (const [key, only] of [["subject", "learning"], ["symptom", "symptoms"]] as const) {
     if (args[key] === undefined) continue;

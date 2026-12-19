@@ -298,10 +298,20 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     await plugin.fails("get_insights", {}, /topic: is required/);
     await plugin.fails("get_insights", { topic: "moods" }, /topic: must be one of: meals, sleep, learning, symptoms, expenses/);
     await plugin.fails("get_insights", { topic: "meals", date_from: daysAgo(1), date_to: daysAgo(2) }, /must not be after date_to/);
-    await plugin.fails("get_insights", { topic: "meals", date_from: "2000-01-01", date_to: "2026-01-01" }, /at most 3660 days/);
+    await plugin.fails("get_insights", { topic: "meals", date_from: daysAgo(1830) }, /at most 1830 days \(about 5 years\)/);
+    assert.equal((await insights({ topic: "meals", date_from: daysAgo(1829) })).range.days, 1830);
     await plugin.fails("get_insights", { topic: "meals", date_to: "2026-02-30" }, /not a day in the calendar/);
     await plugin.fails("get_insights", { topic: "meals", subject: "Math" }, /subject: is only for topic learning/);
     await plugin.fails("get_insights", { topic: "sleep", profile: "Nobody" }, /no profile is called "Nobody"/);
+  });
+
+  await t.test("insights are billed like searches: one read for each record returned", async () => {
+    const micro = (text) => Math.round(Number(text.match(/Balance: ([\d.]+) credits/)[1]) * 1_000_000);
+    const before = micro(await plugin.ok("check_account"));
+    const { records: read } = JSON.parse(await plugin.ok("get_insights", { topic: "expenses", date_from: daysAgo(800) }));
+    const after = micro(await plugin.ok("check_account"));
+    assert.equal(read, 3);
+    assert.equal(before - after, read * 10, `${read} records cost ${before - after} micro-credits`);
   });
 
   await t.test("contacts, stays and the other resources", async () => {
