@@ -33,6 +33,11 @@ export function validationProblems(err: ValidationError): string[] {
   return err.problems.map((p) => p.replace(/^payload\.?/, "") || p);
 }
 
+/** The refusal for a record over the size limit. */
+export function tooLarge(detail: string, action: Action = "write"): string {
+  return `${NOT_DONE[action]} It is too large (${detail}). Shorten the text.`;
+}
+
 export function problemsMessage(problems: readonly string[], action: Action = "write"): string {
   return `${NOT_DONE[action]} Fix the following and call again:\n${problems.map((p) => `- ${p}`).join("\n")}`;
 }
@@ -60,7 +65,7 @@ export function describeFailure(err: unknown, action: Action, noun: string): str
       case "PF001":
         return `${NOT_DONE[action]} The ${noun} changed while saving. Search for it again and repeat the change if it still makes sense.`;
       case "PL001":
-        return `${NOT_DONE[action]} It is too large (${message}). Shorten the text or spread it over several records.`;
+        return tooLarge(message, action);
       case "JE001":
         return problemsMessage([`${detail?.field ? `${detail.field}: ` : ""}${message}`], action);
       case "RL001":

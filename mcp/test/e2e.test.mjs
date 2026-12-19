@@ -449,6 +449,55 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     assert.equal((await openRecoveryCopy(keyring, copiesOf(entry.id)[0])).other, "Start");
   });
 
+  await t.test("an entry too large to save leaves out its oldest history versions; with none left, the text must be shortened", async () => {
+    // ASCII text of a set length; each replaced text is kept in the history.
+    // A record holds about 48,000 characters of it.
+    const text = (label, n = 9_000) => `${label} `.repeat(n).slice(0, n);
+    const refused = /^Nothing was saved\. It is too large \(encoded size \d+ exceeds 65536 characters\)\. Shorten the text\.$/;
+    let entry = ref(await plugin.ok("write_journal_entry", { date: daysAgo(6), other: text("t0") }));
+    const direct = await Client.fromState(state, { baseUrl: URL });
+    const stored = () => direct.collection("journal").get(entry.id);
+    const versions = async () => ((await stored()).payload.history ?? []).map((h) => h.version);
+    const replace = (label, n) => plugin.call("write_journal_entry", { id: entry.id, updated_at: entry.updated_at, other: text(label, n), overwrite: ["other"] });
+
+    for (let i = 1; i <= 7; i++) {
+      const r = await replace(`t${i}`);
+      assert.equal(r.isError, false, r.text);
+      assert.doesNotMatch(r.text, /oldest|make room|left out/i, "nothing is said about history versions");
+      entry = ref(r.text);
+      if (i === 4) assert.deepEqual(await versions(), [1, 2, 3, 4], "four replaced texts still fit");
+    }
+    assert.deepEqual(await versions(), [4, 5, 6, 7], "the oldest version was left out once per edit");
+    assert.equal((await stored()).payload.other, text("t7"));
+    const kept = await Promise.all(copiesOf(entry.id).map((c) => openRecoveryCopy(keyring, c)));
+    for (const label of ["t0", "t1", "t2"]) assert.ok(kept.some((p) => p.other === text(label)), `${label} is still in a recovery copy`);
+
+    const copies = copiesOf(entry.id).length;
+    const tooLong = await replace("t8", 52_000);
+    assert.equal(tooLong.isError, true, tooLong.text);
+    assert.match(tooLong.text, refused);
+    const unchanged = await stored();
+    assert.equal(unchanged.updated_at, entry.updated_at);
+    assert.equal(unchanged.payload.other, text("t7"));
+    assert.deepEqual(await versions(), [4, 5, 6, 7], "a refused edit removes nothing");
+    assert.equal(copiesOf(entry.id).length, copies, "a refused edit leaves no recovery copy");
+
+    const shorter = await replace("t8", 25_000);
+    assert.equal(shorter.isError, false, shorter.text);
+    entry = ref(shorter.text);
+    assert.deepEqual(await versions(), [7, 8], "the shortened text starts again from the full stored history");
+    assert.equal((await stored()).payload.other, text("t8", 25_000));
+
+    const longest = await replace("t9", 45_000);
+    assert.equal(longest.isError, false, longest.text);
+    assert.deepEqual(await versions(), [], "every version is left out when only the entry itself fits");
+    assert.equal((await stored()).payload.other, text("t9", 45_000));
+
+    await plugin.fails("write_journal_entry", { date: daysAgo(6), other: text("new", 52_000) }, refused);
+    await plugin.fails("write_profile", { first_name: "Large", dossier: { other: text("new", 52_000) } }, refused);
+    assert.equal(records(await plugin.ok("search_profiles", { text: "Large" })).length, 0, "nothing was created");
+  });
+
   await t.test("a save whose reply is lost is reported as unclear, and its recovery copy is kept", async () => {
     let dropNextUpdate = false;
     const proxy = createServer(async (req, res) => {

@@ -1,6 +1,6 @@
 {
   "name": "@ntsh.fyi/mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "MCP server that lets AI apps read and write a person's NTSH records from their own computer",
   "license": "MIT",
   "homepage": "https://ntsh.fyi/docs/mcp",

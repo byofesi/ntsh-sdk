@@ -9,6 +9,8 @@ import {
   ApiError,
   appendHistory,
   Client,
+  envelopeSize,
+  MAX_ENVELOPE_CHARS,
   MAX_PAGE_SIZE,
   TABLES,
   validateColumns,
@@ -18,7 +20,7 @@ import {
   type RecordTable,
   type StoredRecord,
 } from "@ntsh.fyi/sdk";
-import { describeFailure, NotSetUp, problemsMessage, ToolFailure, type Action } from "./errors.js";
+import { describeFailure, NotSetUp, problemsMessage, ToolFailure, tooLarge, type Action } from "./errors.js";
 import {
   addDays,
   describeChanges,
@@ -396,6 +398,25 @@ function previousValues(existing: Obj, changes: Change[]): Record<string, unknow
   return [...fields].filter((f) => f !== "history" && existing[f] !== undefined).map((f) => ({ [f]: existing[f] }));
 }
 
+/**
+ * Leaves out the oldest history versions, one at a time, until the payload is
+ * within the size limit or no history is left. History is in version order,
+ * oldest first.
+ */
+export function fitHistory(payload: Obj): Obj {
+  let out = payload;
+  while (envelopeSize(out) > MAX_ENVELOPE_CHARS && Array.isArray(out.history) && out.history.length) {
+    out = { ...out, history: out.history.slice(1) };
+  }
+  return out;
+}
+
+/** The refusal for a payload over the size limit, or undefined when it fits. */
+function oversize(payload: Obj): string | undefined {
+  const size = envelopeSize(payload);
+  return size > MAX_ENVELOPE_CHARS ? tooLarge(`encoded size ${size} exceeds ${MAX_ENVELOPE_CHARS} characters`) : undefined;
+}
+
 async function write(session: Session, c: TableConfig, args: Obj): Promise<ToolResult> {
   const schemaProblems = checkParams(writeSchema(c), args);
   if (schemaProblems.length) return failed(problemsMessage(schemaProblems));
@@ -440,6 +461,8 @@ async function write(session: Session, c: TableConfig, args: Obj): Promise<ToolR
         else payload[key] = value;
       }
       if (problems.length) return failed(problemsMessage(problems));
+      const refusal = oversize(payload);
+      if (refusal) return failed(refusal);
       const ref = await client.collection<Obj>(c.table).create(payload, columns);
       const shown = present(c, { ...ref, ...columns, payload }, profiles ? nameMap(profiles) : await namesFor(client, [{ ...columns } as Rec]));
       return ok(
@@ -521,9 +544,11 @@ async function update(
       if (!isDeepStrictEqual(before, after)) nextColumns[column] = after as string | null;
     }
     if (c.table === "journal") {
-      payload = appendHistory(payload as JournalEntry, summarizeChanges(changes), previousValues(existing, changes)) as Obj;
+      payload = fitHistory(appendHistory(payload as JournalEntry, summarizeChanges(changes), previousValues(existing, changes)) as Obj);
     }
     const payloadChanged = !isDeepStrictEqual(payload, current.payload);
+    const refusal = payloadChanged ? oversize(payload) : undefined;
+    if (refusal) return failed(refusal);
     if (payloadChanged) validatePayload(TABLES[c.table], payload);
     validateColumns(TABLES[c.table], nextColumns, "update");
 
