@@ -1,6 +1,6 @@
 /**
- * The tools and resources: search, write and delete records, and account
- * details. Every change is checked against the stored record first.
+ * The tools and resources: search, write and delete records, insights, and
+ * account details. Every change is checked against the stored record first.
  */
 
 import { statSync, unlinkSync } from "node:fs";
@@ -21,6 +21,7 @@ import {
   type StoredRecord,
 } from "@ntsh.fyi/sdk";
 import { describeFailure, NotSetUp, problemsMessage, ToolFailure, tooLarge, type Action } from "./errors.js";
+import { buildInsights, TOPICS, type Source, type Topic } from "./insights.js";
 import {
   addDays,
   describeChanges,
@@ -31,6 +32,7 @@ import {
   localToday,
   matchCount,
   mergeRecord,
+  nameKey,
   recordWords,
   sameName,
   searchTerms,
@@ -350,7 +352,7 @@ async function search(session: Session, c: TableConfig, args: Obj): Promise<Tool
       for (const f of result.found) {
         const raw = show === "categories" ? [f.record.payload.category] : f.record.payload.tags;
         for (const v of Array.isArray(raw) ? raw : []) {
-          if (typeof v === "string" && v.trim() && !values.has(v.toLowerCase())) values.set(v.toLowerCase(), v);
+          if (typeof v === "string" && v.trim() && !values.has(nameKey(v))) values.set(nameKey(v), v.trim());
         }
       }
       const list = [...values.values()].sort((a, b) => a.localeCompare(b));
@@ -639,6 +641,73 @@ async function deleteRecord(session: Session, args: Obj): Promise<ToolResult> {
   }
 }
 
+/** Longest date range for insights, about ten years, which keeps the monthly values a readable size. */
+const MAX_INSIGHT_DAYS = 3660;
+
+const INSIGHTS_SCHEMA: Obj = {
+  type: "object",
+  properties: {
+    topic: { type: "string", enum: [...TOPICS], description: "meals, sleep, learning or symptoms (from journal entries), or expenses." },
+    date_from: { type: "string", pattern: DATE_RE.source, description: "First day, YYYY-MM-DD. Default: 29 days before date_to, so 30 days in all." },
+    date_to: { type: "string", pattern: DATE_RE.source, description: "Last day, YYYY-MM-DD. Default: today." },
+    profile: { type: "string", description: "Only records of this profile (name or id). Leave out to include every record." },
+    subject: { type: "string", description: "Learning only: a lesson subject, for that subject's attitude and aptitude history." },
+    symptom: { type: "string", description: "Symptoms only: a symptom, for its observation history." },
+  },
+  required: ["topic"],
+  additionalProperties: false,
+};
+
+async function getInsights(session: Session, args: Obj): Promise<ToolResult> {
+  const problems = checkParams(INSIGHTS_SCHEMA, args);
+  if (args.topic === undefined) problems.push(`topic: is required; one of ${TOPICS.join(", ")}`);
+  if (problems.length) return failed(problemsMessage(problems, "read"));
+  const topic = args.topic as Topic;
+  const to = typeof args.date_to === "string" ? args.date_to : localToday();
+  const from = typeof args.date_from === "string" ? args.date_from : addDays(to, -29);
+  for (const [key, date] of [["date_from", from], ["date_to", to]]) {
+    if (addDays(date, 0) !== date) problems.push(`${key}: ${date} is not a day in the calendar`);
+  }
+  if (!problems.length && from > to) problems.push("date_from: must not be after date_to");
+  if (!problems.length && addDays(from, MAX_INSIGHT_DAYS) <= to) {
+    problems.push(`date_from: the dates can span at most ${MAX_INSIGHT_DAYS} days (about 10 years); split longer periods into several calls`);
+  }
+  for (const [key, only] of [["subject", "learning"], ["symptom", "symptoms"]] as const) {
+    if (args[key] === undefined) continue;
+    if (topic !== only) problems.push(`${key}: is only for topic ${only}`);
+    else if (!String(args[key]).trim()) problems.push(`${key}: must not be empty`);
+  }
+  if (problems.length) return failed(problemsMessage(problems, "read"));
+
+  try {
+    const client = await session.client();
+    const filters: Record<string, string> = { date_from: from, date_to: to };
+    let profile: { id: string; name: string } | null = null;
+    if (args.profile !== undefined) {
+      const profiles = await loadProfiles(client);
+      const resolved = resolveProfile(args.profile, profiles);
+      if ("problem" in resolved) return failed(problemsMessage([resolved.problem], "read"));
+      filters.profile_id = resolved.id;
+      profile = { id: resolved.id, name: nameMap(profiles).get(resolved.id)! };
+    }
+    const records = await allRecords(client, topic === "expenses" ? "expenses" : "journal", filters);
+    const sources: Source[] = records
+      .map((r) => ({ id: r.id, date: String((r as unknown as Obj).date), payload: r.payload, created: String(r.created_at) }))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.created.localeCompare(a.created));
+    const result = buildInsights(sources, {
+      topic,
+      from,
+      to,
+      profile,
+      subject: typeof args.subject === "string" ? args.subject : undefined,
+      symptom: typeof args.symptom === "string" ? args.symptom : undefined,
+    });
+    return ok(JSON.stringify(result));
+  } catch (err) {
+    return failed(describeFailure(err, "read", "record"));
+  }
+}
+
 async function accountText(session: Session): Promise<string> {
   const account = await (await session.client()).account();
   return [
@@ -735,6 +804,23 @@ export const TOOLS: Tool[] = [
       run: (session, args) => write(session, c, args),
     },
   ]),
+  {
+    definition: {
+      name: "get_insights",
+      title: "Get insights",
+      description:
+        "Chart-ready insights from the person's journal entries or expenses over a date range (default: the last 30 days), for one profile or everyone. " +
+        "Returns JSON. Each insight has its question, unit, axis titles, categories in display order, and values for the whole range (all), " +
+        "by day of week and by calendar month, and for histories by date; every value comes with entries, the number of journal entries or expenses behind it. " +
+        "days gives how many of each weekday and month the range contains and how many records fall on them. Counts and totals only: no averages or medians. " +
+        "Sleep that stops at or before its start time stopped the next day. Expense amounts are totals per currency in normal units; label null means no category or merchant. " +
+        "Topics: meals (times, completion), sleep (intervals, start times, durations, hours slept), learning (attitudes; with subject, that subject's attitude and aptitude history), " +
+        "symptoms (most common; with symptom, its history), expenses (total, by category, by merchant).",
+      inputSchema: INSIGHTS_SCHEMA,
+      annotations: READ_ONLY,
+    },
+    run: getInsights,
+  },
   {
     definition: {
       name: "delete_record",
@@ -850,7 +936,7 @@ function valuesList(table: RecordTable, kind: string, title: string, description
       const { found } = await findRecords(await session.client(), config(table), {});
       const values = new Map<string, string>();
       for (const v of found.flatMap(({ record }) => pick(record.payload))) {
-        if (typeof v === "string" && v.trim() && !values.has(v.toLowerCase())) values.set(v.toLowerCase(), v);
+        if (typeof v === "string" && v.trim() && !values.has(nameKey(v))) values.set(nameKey(v), v.trim());
       }
       const list = [...values.values()].sort((a, b) => a.localeCompare(b)).map((v) => `- ${v}`);
       return `# ${title}\n\n${bullets(list, `No ${kind} used yet.`)}`;

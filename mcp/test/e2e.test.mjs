@@ -256,6 +256,54 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     assert.equal(await plugin.read("ntsh://journal/symptoms"), "# Symptoms list\n\n- cough\n- Fever\n- headache");
   });
 
+  await t.test("insights: chart-ready counts and totals for a date range, one profile or everyone", async () => {
+    const insights = async (args) => JSON.parse(await plugin.ok("get_insights", args));
+    const find = (result, id, currency) => result.insights.find((i) => i.id === id && (!currency || i.currency === currency));
+    await plugin.ok("write_journal_entry", { date: daysAgo(4), profile: "Mia", sleep: [{ start: "21:30", stop: "06:30" }, { start: "13:00", stop: "13:45" }] });
+
+    const sleep = await insights({ topic: "sleep", profile: "Mia" });
+    assert.deepEqual(sleep.range, { from: daysAgo(29), to: daysAgo(0), days: 30 });
+    assert.deepEqual(sleep.profile, { id: mia.id, name: "Mia Doe" });
+    assert.equal(sleep.records, 3);
+    assert.deepEqual(find(sleep, "hours_slept").all, { value: 9.75, intervals: 2, entries: 1 });
+    assert.deepEqual(find(sleep, "sleep_durations").all.values.map((v) => [v.label, v.value]), [["0–1 h", 1], ["9–10 h", 1]]);
+    assert.equal(sleep.days.by_day_of_week.reduce((n, d) => n + d.days_in_range, 0), 30);
+
+    const meals = await insights({ topic: "meals" });
+    assert.equal(meals.profile, null);
+    assert.equal(meals.records, 5);
+    assert.deepEqual(find(meals, "meal_times").all.values.map((v) => [v.label, v.value]), [["08:00", 1], ["12:00", 1]]);
+    assert.deepEqual(find(meals, "completed_meals_share").all, { value: 100, completed: 1, out_of: 1, entries: 1 });
+    assert.deepEqual(find(meals, "completed_meals_share").excluded, [{ reason: "no ate_well answer", count: 1 }]);
+    assert.deepEqual(find(await insights({ topic: "meals", profile: "Sam" }), "meal_times").all.values.map((v) => v.label), ["12:00"]);
+
+    const learning = await insights({ topic: "learning", subject: "math" });
+    assert.deepEqual(learning.subjects, ["art", "Math"]);
+    assert.deepEqual(find(learning, "attitude_history").all.values.map((v) => [v.label, v.value]), [["engaged", 1]]);
+    assert.deepEqual(find(learning, "aptitude_history").by_date.map((d) => [d.label, d.values[0].label]), [[daysAgo(2), "capable"]]);
+
+    const symptoms = await insights({ topic: "symptoms", symptom: "Headache" });
+    assert.deepEqual(find(symptoms, "most_common_symptoms").categories, ["headache", "cough", "Fever"]);
+    assert.deepEqual(find(symptoms, "symptom_history").by_date.map((d) => d.label), [daysAgo(2), daysAgo(1)]);
+
+    const spending = await insights({ topic: "expenses" });
+    assert.deepEqual(spending.insights.map((i) => i.currency), ["JPY", "JPY", "JPY", "USD", "USD", "USD"]);
+    assert.deepEqual(find(spending, "spending_total", "USD").all, { value: 13, entries: 1 });
+    assert.deepEqual(find(spending, "spending_by_category", "JPY").all.values, [{ label: null, value: 1200, entries: 1 }]);
+    assert.deepEqual(find(spending, "spending_by_merchant", "USD").all.values, [{ label: "Cafe Luna", value: 13, entries: 1 }]);
+    assert.deepEqual((await insights({ topic: "expenses", profile: "Mia" })).insights.map((i) => i.currency), ["USD", "USD", "USD"]);
+    const longer = await insights({ topic: "expenses", date_from: daysAgo(800) });
+    assert.deepEqual(find(longer, "spending_total", "EUR").all, { value: 40, entries: 1 });
+
+    await plugin.fails("get_insights", {}, /topic: is required/);
+    await plugin.fails("get_insights", { topic: "moods" }, /topic: must be one of: meals, sleep, learning, symptoms, expenses/);
+    await plugin.fails("get_insights", { topic: "meals", date_from: daysAgo(1), date_to: daysAgo(2) }, /must not be after date_to/);
+    await plugin.fails("get_insights", { topic: "meals", date_from: "2000-01-01", date_to: "2026-01-01" }, /at most 3660 days/);
+    await plugin.fails("get_insights", { topic: "meals", date_to: "2026-02-30" }, /not a day in the calendar/);
+    await plugin.fails("get_insights", { topic: "meals", subject: "Math" }, /subject: is only for topic learning/);
+    await plugin.fails("get_insights", { topic: "sleep", profile: "Nobody" }, /no profile is called "Nobody"/);
+  });
+
   await t.test("contacts, stays and the other resources", async () => {
     await plugin.ok("write_contact", {
       first_name: "Lena",

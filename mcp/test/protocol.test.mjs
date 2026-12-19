@@ -46,6 +46,7 @@ test("discover, list and version checks", async () => {
     "search_journal", "write_journal_entry",
     "search_stays", "write_stay",
     "search_expenses", "write_expense",
+    "get_insights",
     "delete_record",
   ]);
   for (const t of tools.result.tools) {

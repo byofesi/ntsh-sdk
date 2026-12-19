@@ -304,6 +304,9 @@ export function matchCount(recordText: Set<string>, terms: readonly string[]): n
   return n;
 }
 
+/** Key under which names such as categories, subjects and symptoms are grouped: case and surrounding spaces do not count. */
+export const nameKey = (name: string): string => name.trim().toLowerCase();
+
 /** Same name, ignoring case, accents and punctuation. */
 export function sameName(a: string, b: string): boolean {
   return words(a).join(" ") === words(b).join(" ");
