@@ -202,7 +202,8 @@ TABLES: dict[str, dict[str, Any]] = {
             "sleep": list_of(obj({"start": TIME, "stop": TIME})),
             "learning": list_of(obj({
                 "attitude": multi_select(LEARNING_ATTITUDES),
-                "lessons": list_of(obj({"subject": STRING, "lesson_plan": STRING, "aptitude": one_of(APTITUDES), "notes": STRING})),
+                "lessons": list_of(obj({"subject": STRING, "lesson_plan": STRING, "aptitude": one_of(APTITUDES),
+                                        "notes": STRING})),
                 "grades": list_of(obj({"date": DATE, "subject": STRING, "exam": STRING, "grade": STRING,
                                        "notes": STRING})),
             })),

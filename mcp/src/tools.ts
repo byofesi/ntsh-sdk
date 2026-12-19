@@ -917,8 +917,8 @@ export const RESOURCES: Resource[] = [
       return sections.length ? sections.join("\n\n") : "No journal entries with communications yet.";
     },
   },
-  valuesList("journal", "subjects", "Subjects list", "Alphabetical list of the subjects used in journal lessons and grades.", (p) =>
-    objects(p.learning).flatMap((l) => [...objects(l.lessons), ...objects(l.grades)].map((item) => item.subject)),
+  valuesList("journal", "subjects", "Subjects list", "Alphabetical list of the subjects of the lessons recorded in journal entries.", (p) =>
+    objects(p.learning).flatMap((l) => objects(l.lessons).map((lesson) => lesson.subject)),
   ),
   valuesList("journal", "symptoms", "Symptoms list", "Alphabetical list of the symptoms recorded in journal entries.", (p) =>
     Array.isArray(p.symptoms) ? p.symptoms : [],

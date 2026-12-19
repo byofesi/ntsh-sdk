@@ -237,7 +237,7 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     assert.equal(records(await plugin.ok("search_journal", { has: "meals", profile: "Sam" })).length, 1);
   });
 
-  await t.test("journal: lessons name their subject; subjects and symptoms are listed once each, alphabetically", async () => {
+  await t.test("journal: lessons name their subject; lesson subjects and symptoms are listed once each, alphabetically", async () => {
     assert.match(await plugin.read("ntsh://journal/subjects"), /No subjects used yet/);
     assert.match(await plugin.read("ntsh://journal/symptoms"), /No symptoms used yet/);
     const lesson = { subject: "Math", lesson_plan: "Fractions", aptitude: "capable" };
@@ -251,7 +251,8 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     assert.deepEqual(stored.learning[0].lessons, [lesson]);
     await plugin.fails("write_journal_entry", { date: daysAgo(1), learning: [{ lessons: [{ subject: 7 }] }] }, /subject/);
     // Entries are read newest first, so a name's latest spelling is the one listed.
-    assert.equal(await plugin.read("ntsh://journal/subjects"), "# Subjects list\n\n- art\n- Biology\n- math");
+    // Grade subjects are not lesson subjects and stay out of the list.
+    assert.equal(await plugin.read("ntsh://journal/subjects"), "# Subjects list\n\n- art\n- Math");
     assert.equal(await plugin.read("ntsh://journal/symptoms"), "# Symptoms list\n\n- cough\n- Fever\n- headache");
   });
 
