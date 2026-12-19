@@ -53,7 +53,7 @@ test("discover, list and version checks", async () => {
     assert.ok(t.description.length > 40);
   }
   assert.equal(tools.result.ttlMs, 3_600_000);
-  assert.equal(resources.result.resources.length, 15);
+  assert.equal(resources.result.resources.length, 17);
   assert.equal(legacy.error.code, -32022);
   assert.deepEqual(legacy.error.data.supported, ["2026-07-28"]);
   assert.equal(missing.error.code, -32022);

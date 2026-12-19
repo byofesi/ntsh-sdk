@@ -834,26 +834,34 @@ function expenseGap(gap: "receipt" | "category" | "merchant", title: string): Re
   };
 }
 
-function expenseValues(kind: "categories" | "tags", title: string): Resource {
+const objects = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(isObject) : []);
+
+/**
+ * A list of the names used in one table's records, in alphabetical order,
+ * listing each name once whatever its capitalization.
+ */
+function valuesList(table: RecordTable, kind: string, title: string, description: string, pick: (payload: Obj) => unknown[]): Resource {
   return {
-    uri: `ntsh://expenses/${kind}`,
-    name: `expenses-${kind}`,
+    uri: `ntsh://${table}/${kind}`,
+    name: `${table}-${kind}`,
     title,
-    description: `Alphabetical list of the ${kind} used on recorded expenses.`,
+    description,
     read: async (session) => {
-      const { found } = await findRecords(await session.client(), config("expenses"), {});
+      const { found } = await findRecords(await session.client(), config(table), {});
       const values = new Map<string, string>();
-      for (const { record } of found) {
-        const raw = kind === "categories" ? [record.payload.category] : record.payload.tags;
-        for (const v of Array.isArray(raw) ? raw : []) {
-          if (typeof v === "string" && v.trim() && !values.has(v.toLowerCase())) values.set(v.toLowerCase(), v);
-        }
+      for (const v of found.flatMap(({ record }) => pick(record.payload))) {
+        if (typeof v === "string" && v.trim() && !values.has(v.toLowerCase())) values.set(v.toLowerCase(), v);
       }
       const list = [...values.values()].sort((a, b) => a.localeCompare(b)).map((v) => `- ${v}`);
       return `# ${title}\n\n${bullets(list, `No ${kind} used yet.`)}`;
     },
   };
 }
+
+const expenseValues = (kind: "categories" | "tags", title: string) =>
+  valuesList("expenses", kind, title, `Alphabetical list of the ${kind} used on recorded expenses.`, (p) =>
+    kind === "categories" ? [p.category] : Array.isArray(p.tags) ? p.tags : [],
+  );
 
 export const RESOURCES: Resource[] = [
   {
@@ -909,6 +917,12 @@ export const RESOURCES: Resource[] = [
       return sections.length ? sections.join("\n\n") : "No journal entries with communications yet.";
     },
   },
+  valuesList("journal", "subjects", "Subjects list", "Alphabetical list of the subjects used in journal lessons and grades.", (p) =>
+    objects(p.learning).flatMap((l) => [...objects(l.lessons), ...objects(l.grades)].map((item) => item.subject)),
+  ),
+  valuesList("journal", "symptoms", "Symptoms list", "Alphabetical list of the symptoms recorded in journal entries.", (p) =>
+    Array.isArray(p.symptoms) ? p.symptoms : [],
+  ),
 ];
 
 export const RESOURCE_BY_URI = new Map(RESOURCES.map((r) => [r.uri, r]));

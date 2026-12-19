@@ -111,7 +111,7 @@ export interface JournalEntry {
   sleep?: { start?: string; stop?: string }[];
   learning?: {
     attitude?: (typeof LEARNING_ATTITUDES)[number][];
-    lessons?: { lesson_plan?: string; aptitude?: (typeof APTITUDES)[number]; notes?: string }[];
+    lessons?: { subject?: string; lesson_plan?: string; aptitude?: (typeof APTITUDES)[number]; notes?: string }[];
     grades?: { date?: string; subject?: string; exam?: string; grade?: string; notes?: string }[];
   }[];
   symptoms?: string[];
@@ -261,7 +261,7 @@ export const TABLES: Record<CollectionTable | "inbox", TableDefinition> = {
       sleep: listOf(object({ start: time, stop: time })),
       learning: listOf(object({
         attitude: multiSelect(LEARNING_ATTITUDES),
-        lessons: listOf(object({ lesson_plan: str, aptitude: oneOf(APTITUDES), notes: str })),
+        lessons: listOf(object({ subject: str, lesson_plan: str, aptitude: oneOf(APTITUDES), notes: str })),
         grades: listOf(object({ date, subject: str, exam: str, grade: str, notes: str })),
       })),
       symptoms: listOf(str),

@@ -164,7 +164,7 @@ const DESCRIPTIONS: Record<string, string> = {
   "journal.attachments": ATTACHMENTS,
   "journal.meals": "Meals: time eaten (24-hour HH:MM), what the meal contained, and ate_well (whether most of it was eaten).",
   "journal.sleep": "Sleep: start is when they fell asleep, stop when they woke up (24-hour HH:MM).",
-  "journal.learning": "Learning: attitude, lessons (lesson plan, aptitude, notes) and grades (date, subject, exam, grade, notes).",
+  "journal.learning": "Learning: attitude, lessons (subject, lesson plan, aptitude, notes) and grades (date, subject, exam, grade, notes).",
   "journal.symptoms": "Symptoms observed.",
   "journal.other": "Anything else about the day.",
   "stays.type": "trip for travel, relocation for a move.",

@@ -49,3 +49,10 @@ test("rejects invalid payloads before encryption", () => {
   assert.throws(() => validatePayload(TABLES.journal, { other: "x".repeat(70_000) }), ValidationError);
   validatePayload(TABLES.journal, { meals: [{ time: "08:30", meal: ["oats"], ate_well: true }] });
 });
+
+test("lessons name their subject", () => {
+  const lesson = { subject: "Math", lesson_plan: "Fractions", aptitude: "capable", notes: "Quick" };
+  validatePayload(TABLES.journal, { learning: [{ attitude: ["engaged"], lessons: [lesson] }] });
+  assert.throws(() => validatePayload(TABLES.journal, { learning: [{ lessons: [{ ...lesson, subject: 7 }] }] }), /lessons\[0\]\.subject: must be a string/);
+  assert.throws(() => validatePayload(TABLES.journal, { learning: [{ lessons: [{ ...lesson, topic: "Math" }] }] }), /lessons\[0\]\.topic: unknown field/);
+});

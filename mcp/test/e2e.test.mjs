@@ -237,6 +237,24 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     assert.equal(records(await plugin.ok("search_journal", { has: "meals", profile: "Sam" })).length, 1);
   });
 
+  await t.test("journal: lessons name their subject; subjects and symptoms are listed once each, alphabetically", async () => {
+    assert.match(await plugin.read("ntsh://journal/subjects"), /No subjects used yet/);
+    assert.match(await plugin.read("ntsh://journal/symptoms"), /No symptoms used yet/);
+    const lesson = { subject: "Math", lesson_plan: "Fractions", aptitude: "capable" };
+    const entry = ref(await plugin.ok("write_journal_entry", { date: daysAgo(2), profile: "Mia", learning: [{ attitude: ["engaged"], lessons: [lesson] }], symptoms: ["Headache", "cough"] }));
+    await plugin.ok("write_journal_entry", {
+      date: daysAgo(1),
+      learning: [{ lessons: [{ subject: "art", lesson_plan: "Colours" }], grades: [{ date: daysAgo(1), subject: "Biology", grade: "A" }, { subject: "math", grade: "B" }] }],
+      symptoms: ["headache", "Fever"],
+    });
+    const [stored] = records(await plugin.ok("search_journal", { id: entry.id }));
+    assert.deepEqual(stored.learning[0].lessons, [lesson]);
+    await plugin.fails("write_journal_entry", { date: daysAgo(1), learning: [{ lessons: [{ subject: 7 }] }] }, /subject/);
+    // Entries are read newest first, so a name's latest spelling is the one listed.
+    assert.equal(await plugin.read("ntsh://journal/subjects"), "# Subjects list\n\n- art\n- Biology\n- math");
+    assert.equal(await plugin.read("ntsh://journal/symptoms"), "# Symptoms list\n\n- cough\n- Fever\n- headache");
+  });
+
   await t.test("contacts, stays and the other resources", async () => {
     await plugin.ok("write_contact", {
       first_name: "Lena",

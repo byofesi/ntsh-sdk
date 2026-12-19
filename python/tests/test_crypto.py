@@ -51,6 +51,14 @@ class ValidationTests(unittest.TestCase):
     def test_accepts_valid_payload(self):
         validate_payload(TABLES["journal"], {"meals": [{"time": "08:30", "meal": ["oats"], "ate_well": True}]})
 
+    def test_lessons_name_their_subject(self):
+        lesson = {"subject": "Math", "lesson_plan": "Fractions", "aptitude": "capable", "notes": "Quick"}
+        validate_payload(TABLES["journal"], {"learning": [{"attitude": ["engaged"], "lessons": [lesson]}]})
+        with self.assertRaisesRegex(ValidationError, r"lessons\[0\]\.subject: must be a string"):
+            validate_payload(TABLES["journal"], {"learning": [{"lessons": [{**lesson, "subject": 7}]}]})
+        with self.assertRaisesRegex(ValidationError, r"lessons\[0\]\.topic: unknown field"):
+            validate_payload(TABLES["journal"], {"learning": [{"lessons": [{**lesson, "topic": "Math"}]}]})
+
     def test_append_history_prunes_oldest(self):
         entry = {"history": [{"version": v, "timestamp": "2026-01-01T00:00:00Z", "new": "x", "old": []}
                              for v in range(1, 16)]}
