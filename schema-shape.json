@@ -1,0 +1,947 @@
+{
+  "profiles": {
+    "payload": {
+      "kind": "object",
+      "fields": {
+        "first_name": {
+          "kind": "string"
+        },
+        "last_name": {
+          "kind": "string"
+        },
+        "birthday": {
+          "kind": "date"
+        },
+        "dossier": {
+          "kind": "object",
+          "fields": {
+            "allergies": {
+              "kind": "array",
+              "items": {
+                "kind": "string"
+              },
+              "max_items": null,
+              "unique": false
+            },
+            "vaccinations": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "date": {
+                    "kind": "date"
+                  },
+                  "vaccinations": {
+                    "kind": "array",
+                    "items": {
+                      "kind": "string"
+                    },
+                    "max_items": null,
+                    "unique": false
+                  },
+                  "attachments": {
+                    "kind": "array",
+                    "items": {
+                      "kind": "object",
+                      "fields": {
+                        "url": {
+                          "kind": "string"
+                        },
+                        "caption": {
+                          "kind": "string"
+                        }
+                      },
+                      "checked": false
+                    },
+                    "max_items": null,
+                    "unique": false
+                  }
+                },
+                "checked": false
+              },
+              "max_items": null,
+              "unique": false
+            },
+            "diagnoses": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "date": {
+                    "kind": "date"
+                  },
+                  "diagnosis": {
+                    "kind": "array",
+                    "items": {
+                      "kind": "string"
+                    },
+                    "max_items": null,
+                    "unique": false
+                  },
+                  "medications": {
+                    "kind": "array",
+                    "items": {
+                      "kind": "string"
+                    },
+                    "max_items": null,
+                    "unique": false
+                  }
+                },
+                "checked": false
+              },
+              "max_items": null,
+              "unique": false
+            },
+            "other": {
+              "kind": "string"
+            },
+            "attachments": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "url": {
+                    "kind": "string"
+                  },
+                  "caption": {
+                    "kind": "string"
+                  },
+                  "expiry": {
+                    "kind": "date"
+                  }
+                },
+                "checked": false
+              },
+              "max_items": null,
+              "unique": false
+            },
+            "contact_methods": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "type": {
+                    "kind": "enum",
+                    "values": [
+                      "email",
+                      "phone",
+                      "address",
+                      "social"
+                    ]
+                  },
+                  "label": {
+                    "kind": "enum",
+                    "values": [
+                      "personal",
+                      "professional",
+                      "other"
+                    ]
+                  },
+                  "value": {
+                    "kind": "string"
+                  },
+                  "primary": {
+                    "kind": "boolean"
+                  }
+                },
+                "checked": true
+              },
+              "max_items": null,
+              "unique": false
+            }
+          },
+          "checked": false
+        }
+      },
+      "checked": false
+    },
+    "columns": {}
+  },
+  "contacts": {
+    "payload": {
+      "kind": "object",
+      "fields": {
+        "first_name": {
+          "kind": "string"
+        },
+        "last_name": {
+          "kind": "string"
+        },
+        "organization": {
+          "kind": "string"
+        },
+        "birthday": {
+          "kind": "date"
+        },
+        "relationship": {
+          "kind": "array",
+          "items": {
+            "kind": "enum",
+            "values": [
+              "romantic_partner_spouse",
+              "friend",
+              "relative_family",
+              "colleague",
+              "acquaintance",
+              "mentor_coach_instructor",
+              "superior",
+              "subordinate",
+              "client",
+              "disciple",
+              "student_mentee",
+              "vendor_service_provider",
+              "leech",
+              "hostile",
+              "none"
+            ]
+          },
+          "max_items": null,
+          "unique": true
+        },
+        "marriage_status": {
+          "kind": "enum",
+          "values": [
+            "married",
+            "divorced",
+            "widowed",
+            "separated",
+            "dating",
+            "single",
+            "unknown"
+          ]
+        },
+        "dossier": {
+          "kind": "object",
+          "fields": {
+            "gifts_given": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "date": {
+                    "kind": "date"
+                  },
+                  "reason": {
+                    "kind": "string"
+                  },
+                  "gift": {
+                    "kind": "string"
+                  }
+                },
+                "checked": false
+              },
+              "max_items": null,
+              "unique": false
+            },
+            "gifts_received": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "date": {
+                    "kind": "date"
+                  },
+                  "reason": {
+                    "kind": "string"
+                  },
+                  "gift": {
+                    "kind": "string"
+                  }
+                },
+                "checked": false
+              },
+              "max_items": null,
+              "unique": false
+            },
+            "other": {
+              "kind": "string"
+            }
+          },
+          "checked": false
+        },
+        "contact_methods": {
+          "kind": "array",
+          "items": {
+            "kind": "object",
+            "fields": {
+              "type": {
+                "kind": "enum",
+                "values": [
+                  "email",
+                  "phone",
+                  "address",
+                  "social",
+                  "website"
+                ]
+              },
+              "label": {
+                "kind": "enum",
+                "values": [
+                  "personal",
+                  "professional",
+                  "other"
+                ]
+              },
+              "value": {
+                "kind": "string"
+              },
+              "primary": {
+                "kind": "boolean"
+              }
+            },
+            "checked": true
+          },
+          "max_items": null,
+          "unique": false
+        }
+      },
+      "checked": false
+    },
+    "columns": {
+      "profile_id": {
+        "kind": "uuid",
+        "required": false,
+        "nullable": true,
+        "create_only": false,
+        "values": []
+      }
+    }
+  },
+  "journal": {
+    "payload": {
+      "kind": "object",
+      "fields": {
+        "communications": {
+          "kind": "array",
+          "items": {
+            "kind": "object",
+            "fields": {
+              "persons": {
+                "kind": "array",
+                "items": {
+                  "kind": "string"
+                },
+                "max_items": null,
+                "unique": false
+              },
+              "summary": {
+                "kind": "string"
+              }
+            },
+            "checked": false
+          },
+          "max_items": null,
+          "unique": false
+        },
+        "attachments": {
+          "kind": "array",
+          "items": {
+            "kind": "object",
+            "fields": {
+              "url": {
+                "kind": "string"
+              },
+              "caption": {
+                "kind": "string"
+              }
+            },
+            "checked": false
+          },
+          "max_items": null,
+          "unique": false
+        },
+        "meals": {
+          "kind": "array",
+          "items": {
+            "kind": "object",
+            "fields": {
+              "time": {
+                "kind": "time"
+              },
+              "meal": {
+                "kind": "array",
+                "items": {
+                  "kind": "string"
+                },
+                "max_items": null,
+                "unique": false
+              },
+              "ate_well": {
+                "kind": "boolean"
+              }
+            },
+            "checked": false
+          },
+          "max_items": null,
+          "unique": false
+        },
+        "sleep": {
+          "kind": "array",
+          "items": {
+            "kind": "object",
+            "fields": {
+              "start": {
+                "kind": "time"
+              },
+              "stop": {
+                "kind": "time"
+              }
+            },
+            "checked": false
+          },
+          "max_items": null,
+          "unique": false
+        },
+        "learning": {
+          "kind": "object",
+          "fields": {
+            "lessons": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "subject": {
+                    "kind": "string"
+                  },
+                  "lesson_plan": {
+                    "kind": "string"
+                  },
+                  "attitude": {
+                    "kind": "enum",
+                    "values": [
+                      "engaged",
+                      "unmotivated",
+                      "unfocused",
+                      "uninterested",
+                      "disruptive",
+                      "defiant"
+                    ]
+                  },
+                  "aptitude": {
+                    "kind": "enum",
+                    "values": [
+                      "prodigy",
+                      "capable",
+                      "struggling",
+                      "incapable"
+                    ]
+                  },
+                  "notes": {
+                    "kind": "string"
+                  }
+                },
+                "checked": false
+              },
+              "max_items": null,
+              "unique": false
+            }
+          },
+          "checked": false
+        },
+        "grades": {
+          "kind": "array",
+          "items": {
+            "kind": "object",
+            "fields": {
+              "date": {
+                "kind": "date"
+              },
+              "subject": {
+                "kind": "string"
+              },
+              "exam": {
+                "kind": "string"
+              },
+              "grade": {
+                "kind": "string"
+              },
+              "notes": {
+                "kind": "string"
+              }
+            },
+            "checked": false
+          },
+          "max_items": null,
+          "unique": false
+        },
+        "symptoms": {
+          "kind": "array",
+          "items": {
+            "kind": "string"
+          },
+          "max_items": null,
+          "unique": false
+        },
+        "other": {
+          "kind": "string"
+        },
+        "history": {
+          "kind": "array",
+          "items": {
+            "kind": "object",
+            "fields": {
+              "version": {
+                "kind": "integer",
+                "min": 1
+              },
+              "timestamp": {
+                "kind": "timestamp"
+              },
+              "new": {
+                "kind": "string"
+              },
+              "old": {
+                "kind": "array",
+                "items": {
+                  "kind": "json_object"
+                },
+                "max_items": null,
+                "unique": false
+              }
+            },
+            "checked": false
+          },
+          "max_items": null,
+          "unique": false
+        }
+      },
+      "checked": false
+    },
+    "columns": {
+      "profile_id": {
+        "kind": "uuid",
+        "required": false,
+        "nullable": true,
+        "create_only": false,
+        "values": []
+      },
+      "date": {
+        "kind": "date",
+        "required": true,
+        "nullable": false,
+        "create_only": false,
+        "values": []
+      }
+    }
+  },
+  "stays": {
+    "payload": {
+      "kind": "object",
+      "fields": {
+        "type": {
+          "kind": "enum",
+          "values": [
+            "trip",
+            "relocation"
+          ]
+        },
+        "purpose": {
+          "kind": "enum",
+          "values": [
+            "tourism",
+            "work",
+            "study",
+            "transit",
+            "medical",
+            "other"
+          ]
+        },
+        "country": {
+          "kind": "pattern",
+          "pattern": "^[A-Z]{3}$",
+          "description": "an ISO 3166-1 alpha-3 country code"
+        },
+        "city": {
+          "kind": "string"
+        },
+        "residence": {
+          "kind": "string"
+        },
+        "persons": {
+          "kind": "array",
+          "items": {
+            "kind": "string"
+          },
+          "max_items": null,
+          "unique": false
+        },
+        "attachments": {
+          "kind": "array",
+          "items": {
+            "kind": "object",
+            "fields": {
+              "url": {
+                "kind": "string"
+              },
+              "caption": {
+                "kind": "string"
+              }
+            },
+            "checked": false
+          },
+          "max_items": null,
+          "unique": false
+        },
+        "other": {
+          "kind": "string"
+        }
+      },
+      "checked": false
+    },
+    "columns": {
+      "arrival_date": {
+        "kind": "date",
+        "required": true,
+        "nullable": false,
+        "create_only": false,
+        "values": []
+      },
+      "departure_date": {
+        "kind": "date",
+        "required": false,
+        "nullable": true,
+        "create_only": false,
+        "values": []
+      }
+    }
+  },
+  "expenses": {
+    "payload": {
+      "kind": "object",
+      "fields": {
+        "amount": {
+          "kind": "integer",
+          "min": null
+        },
+        "currency": {
+          "kind": "pattern",
+          "pattern": "^[A-Z]{3}$",
+          "description": "an ISO 4217 currency code"
+        },
+        "merchant": {
+          "kind": "string"
+        },
+        "category": {
+          "kind": "string"
+        },
+        "tags": {
+          "kind": "array",
+          "items": {
+            "kind": "string"
+          },
+          "max_items": 5,
+          "unique": false
+        },
+        "payment_method": {
+          "kind": "string"
+        },
+        "notes": {
+          "kind": "string"
+        },
+        "attachments": {
+          "kind": "array",
+          "items": {
+            "kind": "object",
+            "fields": {
+              "url": {
+                "kind": "string"
+              },
+              "caption": {
+                "kind": "string"
+              }
+            },
+            "checked": false
+          },
+          "max_items": null,
+          "unique": false
+        }
+      },
+      "checked": false
+    },
+    "columns": {
+      "profile_id": {
+        "kind": "uuid",
+        "required": false,
+        "nullable": true,
+        "create_only": false,
+        "values": []
+      },
+      "date": {
+        "kind": "date",
+        "required": true,
+        "nullable": false,
+        "create_only": false,
+        "values": []
+      }
+    }
+  },
+  "maintenance": {
+    "payload": {
+      "kind": "object",
+      "fields": {
+        "address": {
+          "kind": "string"
+        },
+        "type": {
+          "kind": "array",
+          "items": {
+            "kind": "enum",
+            "values": [
+              "servicing",
+              "repair",
+              "inspection",
+              "replacement",
+              "upgrade"
+            ]
+          },
+          "max_items": null,
+          "unique": true
+        },
+        "category": {
+          "kind": "enum",
+          "values": [
+            "water_filtration",
+            "water_disinfection",
+            "water_conditioning",
+            "water_heating",
+            "water_cooling",
+            "storage_and_reservoirs",
+            "pumps",
+            "wells_and_boreholes",
+            "supply_pipes",
+            "drains_and_waste_pipes",
+            "terminal_fixtures",
+            "air_heating",
+            "air_cooling",
+            "ventilation_and_air_exchange",
+            "air_filtration",
+            "dehumidification",
+            "humidification",
+            "ducts_and_vents",
+            "climate_controller_devices",
+            "power_generation",
+            "power_storage",
+            "power_distribution",
+            "fuel_storage",
+            "fuel_distribution",
+            "outlets_and_switches",
+            "lighting",
+            "ceilings",
+            "interior_walls",
+            "interior_floors",
+            "doors",
+            "roof_and_gutters",
+            "exterior_walls",
+            "windows",
+            "foundation",
+            "trees_and_hedges",
+            "lawn_and_garden",
+            "walkways_and_driveways",
+            "septic_systems",
+            "water_features",
+            "outdoor_living_surfaces",
+            "fencing",
+            "gates",
+            "fire_and_safety_systems",
+            "other"
+          ]
+        },
+        "next_date": {
+          "kind": "date"
+        },
+        "service_provider": {
+          "kind": "object",
+          "fields": {
+            "name": {
+              "kind": "string"
+            },
+            "contact_methods": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "type": {
+                    "kind": "enum",
+                    "values": [
+                      "email",
+                      "phone",
+                      "address",
+                      "social",
+                      "website"
+                    ]
+                  },
+                  "value": {
+                    "kind": "string"
+                  },
+                  "primary": {
+                    "kind": "boolean"
+                  }
+                },
+                "checked": true
+              },
+              "max_items": null,
+              "unique": false
+            }
+          },
+          "checked": false
+        },
+        "notes": {
+          "kind": "string"
+        },
+        "attachments": {
+          "kind": "array",
+          "items": {
+            "kind": "object",
+            "fields": {
+              "url": {
+                "kind": "string"
+              },
+              "caption": {
+                "kind": "string"
+              }
+            },
+            "checked": false
+          },
+          "max_items": null,
+          "unique": false
+        }
+      },
+      "checked": false
+    },
+    "columns": {
+      "date": {
+        "kind": "date",
+        "required": true,
+        "nullable": false,
+        "create_only": false,
+        "values": []
+      }
+    }
+  },
+  "predictions": {
+    "payload": {
+      "kind": "object",
+      "fields": {
+        "prediction": {
+          "kind": "string"
+        },
+        "reasoning": {
+          "kind": "string"
+        },
+        "confidence": {
+          "kind": "string"
+        },
+        "notes": {
+          "kind": "string"
+        }
+      },
+      "checked": false
+    },
+    "columns": {
+      "profile_id": {
+        "kind": "uuid",
+        "required": false,
+        "nullable": true,
+        "create_only": false,
+        "values": []
+      },
+      "resolution_date": {
+        "kind": "date",
+        "required": true,
+        "nullable": false,
+        "create_only": false,
+        "values": []
+      },
+      "outcome": {
+        "kind": "enum",
+        "required": false,
+        "nullable": true,
+        "create_only": false,
+        "values": [
+          "confirmed",
+          "inconclusive",
+          "refuted"
+        ]
+      }
+    }
+  },
+  "connected_accounts": {
+    "payload": {
+      "kind": "object",
+      "fields": {
+        "profiles": {
+          "kind": "array",
+          "items": {
+            "kind": "string"
+          },
+          "max_items": null,
+          "unique": false
+        },
+        "tables": {
+          "kind": "array",
+          "items": {
+            "kind": "enum",
+            "values": [
+              "profiles",
+              "contacts",
+              "journal",
+              "stays",
+              "expenses",
+              "maintenance",
+              "predictions"
+            ]
+          },
+          "max_items": null,
+          "unique": true
+        }
+      },
+      "checked": false
+    },
+    "columns": {
+      "permitted_id": {
+        "kind": "uuid",
+        "required": true,
+        "nullable": false,
+        "create_only": true,
+        "values": []
+      },
+      "permitted_public_key": {
+        "kind": "public_key",
+        "required": true,
+        "nullable": false,
+        "create_only": true,
+        "values": []
+      },
+      "expiry": {
+        "kind": "date",
+        "required": false,
+        "nullable": true,
+        "create_only": false,
+        "values": []
+      }
+    }
+  },
+  "inbox": {
+    "payload": {
+      "kind": "object",
+      "fields": {
+        "profile": {
+          "kind": "string"
+        },
+        "message": {
+          "kind": "string"
+        }
+      },
+      "checked": false
+    },
+    "columns": {
+      "recipient_id": {
+        "kind": "uuid",
+        "required": true,
+        "nullable": false,
+        "create_only": true,
+        "values": []
+      }
+    }
+  }
+}

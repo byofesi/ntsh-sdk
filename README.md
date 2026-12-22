@@ -100,6 +100,13 @@ cd typescript && npm install && npm test
 cd python && pip install . && python -m unittest discover -s tests
 ```
 
+Both SDKs must validate records the same way. Their tests check the table
+definitions against [`schema-shape.json`](schema-shape.json) and run the cases
+in [`schema-cases.json`](schema-cases.json), which list the exact problems each
+input must produce. After changing a table, rewrite the shape from the
+TypeScript SDK with `NTSH_WRITE_SCHEMA_SHAPE=1 npm test` in `typescript/`,
+then make the Python SDK match it.
+
 ## License
 
 [MIT](LICENSE)

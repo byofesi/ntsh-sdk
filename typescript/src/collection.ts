@@ -241,7 +241,8 @@ const PUBLIC_KEY_RE = /^[A-Za-z0-9+/]{43}=$/;
 const ALPHA3_RE = /^[A-Z]{3}$/;
 
 function isDate(value: unknown): value is string {
-  if (typeof value !== "string" || !DATE_RE.test(value)) return false;
+  // Year 0000 does not exist in Python or Postgres.
+  if (typeof value !== "string" || !DATE_RE.test(value) || value.startsWith("0000")) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
 }
@@ -432,7 +433,8 @@ export function validate(field: Field, value: unknown, path = "payload", allowUn
       if (typeof value !== "string" || !TIME_RE.test(value)) fail("must be a 24-hour time (HH:MM)");
       break;
     case "timestamp":
-      if (typeof value !== "string" || !TIMESTAMP_RE.test(value) || Number.isNaN(Date.parse(value)))
+      // Date.parse accepts days a month does not have, such as February 30.
+      if (typeof value !== "string" || !TIMESTAMP_RE.test(value) || !isDate(value.slice(0, 10)))
         fail("must be a UTC timestamp (YYYY-MM-DDTHH:MM:SSZ)");
       break;
     case "pattern":
@@ -506,8 +508,10 @@ export function validateColumns(definition: TableDefinition, columns: Columns, m
       if (typeof value !== "string" || !values.includes(value)) problems.push(`${name}: must be one of: ${values.join(", ")}`);
       continue;
     }
+    // RegExp.test turns a list into text, so the type is checked first.
     const valid =
-      spec.kind === "uuid" ? UUID_RE.test(value) : spec.kind === "date" ? isDate(value) : PUBLIC_KEY_RE.test(value);
+      typeof value === "string" &&
+      (spec.kind === "uuid" ? UUID_RE.test(value) : spec.kind === "date" ? isDate(value) : PUBLIC_KEY_RE.test(value));
     if (!valid) problems.push(`${name}: must be a ${spec.kind === "public_key" ? "Base64 X25519 public key" : spec.kind}`);
   }
   if (mode === "create") {

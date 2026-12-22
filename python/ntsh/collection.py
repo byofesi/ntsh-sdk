@@ -113,7 +113,7 @@ def integer(minimum: Optional[int] = None) -> Field:
 
 
 def pattern(regex: str, description: str) -> Field:
-    return {"kind": "pattern", "pattern": re.compile(regex), "description": description}
+    return {"kind": "pattern", "pattern": re.compile(regex, re.ASCII), "description": description}
 
 
 def one_of(values: Sequence[str]) -> Field:
@@ -132,18 +132,20 @@ def obj(fields: dict[str, Field], check: Optional[Callable[[dict[str, Any]], Opt
     return {"kind": "object", "fields": fields, "check": check}
 
 
-_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$")
-_TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?Z$")
+# Patterns are matched with fullmatch, because "$" also matches before a final
+# newline, and with re.ASCII, so \d means 0-9 as in the TypeScript SDK.
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$", re.ASCII)
+_TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$", re.ASCII)
+_TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?Z$", re.ASCII)
 _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-_E164_RE = re.compile(r"^\+[1-9]\d{1,14}$")
-_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+_E164_RE = re.compile(r"^\+[1-9]\d{1,14}$", re.ASCII)
+_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")  # \s stays Unicode, as in JavaScript
 _PUBLIC_KEY_RE = re.compile(r"^[A-Za-z0-9+/]{43}=$")
 _ALPHA3 = r"^[A-Z]{3}$"
 
 
 def _is_date(value: Any) -> bool:
-    if not isinstance(value, str) or not _DATE_RE.match(value):
+    if not isinstance(value, str) or not _DATE_RE.fullmatch(value):
         return False
     try:
         _date.fromisoformat(value)
@@ -153,22 +155,18 @@ def _is_date(value: Any) -> bool:
 
 
 def _is_timestamp(value: Any) -> bool:
-    if not isinstance(value, str) or not _TIMESTAMP_RE.match(value):
-        return False
-    try:
-        datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return False
-    return True
+    # Only the date part needs checking beyond the pattern; datetime.fromisoformat
+    # accepts different fractions of a second in different Python versions.
+    return isinstance(value, str) and bool(_TIMESTAMP_RE.fullmatch(value)) and _is_date(value[:10])
 
 
 def _check_contact_value(method: dict[str, Any]) -> Optional[str]:
     value, kind = method.get("value"), method.get("type")
     if not isinstance(value, str):
         return None
-    if kind == "phone" and not _E164_RE.match(value):
+    if kind == "phone" and not _E164_RE.fullmatch(value):
         return "phone numbers must be in E.164 format"
-    if kind == "email" and not _EMAIL_RE.match(value):
+    if kind == "email" and not _EMAIL_RE.fullmatch(value):
         return "invalid email address"
     return None
 
@@ -350,13 +348,13 @@ def validate(field: Field, value: Any, path: str = "payload", allow_unknown: boo
         if not _is_date(value):
             fail("must be a date in YYYY-MM-DD format")
     elif kind == "time":
-        if not isinstance(value, str) or not _TIME_RE.match(value):
+        if not isinstance(value, str) or not _TIME_RE.fullmatch(value):
             fail("must be a 24-hour time (HH:MM)")
     elif kind == "timestamp":
         if not _is_timestamp(value):
             fail("must be a UTC timestamp (YYYY-MM-DDTHH:MM:SSZ)")
     elif kind == "pattern":
-        if not isinstance(value, str) or not field["pattern"].match(value):
+        if not isinstance(value, str) or not field["pattern"].fullmatch(value):
             fail(f"must be {field['description']}")
     elif kind == "enum":
         if not isinstance(value, str) or value not in field["values"]:
@@ -426,9 +424,9 @@ def validate_columns(definition: Mapping[str, Any], columns: Mapping[str, Option
             if not isinstance(value, str) or value not in spec["values"]:
                 problems.append(f"{name}: must be one of: {', '.join(spec['values'])}")
             continue
-        checks = {"uuid": lambda v: isinstance(v, str) and bool(_UUID_RE.match(v)),
+        checks = {"uuid": lambda v: isinstance(v, str) and bool(_UUID_RE.fullmatch(v)),
                   "date": _is_date,
-                  "public_key": lambda v: isinstance(v, str) and bool(_PUBLIC_KEY_RE.match(v))}
+                  "public_key": lambda v: isinstance(v, str) and bool(_PUBLIC_KEY_RE.fullmatch(v))}
         if not checks[spec["kind"]](value):
             label = "Base64 X25519 public key" if spec["kind"] == "public_key" else spec["kind"]
             problems.append(f"{name}: must be a {label}")

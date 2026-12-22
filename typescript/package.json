@@ -34,7 +34,7 @@
     "build": "tsc -p tsconfig.json",
     "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test test/crypto.test.mjs test/untrusted.test.mjs test/retry.test.mjs test/account.test.mjs"
+    "test": "npm run build && node --test test/crypto.test.mjs test/schema.test.mjs test/untrusted.test.mjs test/retry.test.mjs test/account.test.mjs"
   },
   "keywords": [
     "encryption",
