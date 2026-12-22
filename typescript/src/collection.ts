@@ -110,10 +110,15 @@ export interface JournalEntry {
   meals?: { time?: string; meal?: string[]; ate_well?: boolean }[];
   sleep?: { start?: string; stop?: string }[];
   learning?: {
-    attitude?: (typeof LEARNING_ATTITUDES)[number][];
-    lessons?: { subject?: string; lesson_plan?: string; aptitude?: (typeof APTITUDES)[number]; notes?: string }[];
-    grades?: { date?: string; subject?: string; exam?: string; grade?: string; notes?: string }[];
-  }[];
+    lessons?: {
+      subject?: string;
+      lesson_plan?: string;
+      attitude?: (typeof LEARNING_ATTITUDES)[number];
+      aptitude?: (typeof APTITUDES)[number];
+      notes?: string;
+    }[];
+  };
+  grades?: { date?: string; subject?: string; exam?: string; grade?: string; notes?: string }[];
   symptoms?: string[];
   other?: string;
   history?: HistoryEntry[];
@@ -259,11 +264,16 @@ export const TABLES: Record<CollectionTable | "inbox", TableDefinition> = {
       attachments: listOf(attachment),
       meals: listOf(object({ time, meal: listOf(str), ate_well: bool })),
       sleep: listOf(object({ start: time, stop: time })),
-      learning: listOf(object({
-        attitude: multiSelect(LEARNING_ATTITUDES),
-        lessons: listOf(object({ subject: str, lesson_plan: str, aptitude: oneOf(APTITUDES), notes: str })),
-        grades: listOf(object({ date, subject: str, exam: str, grade: str, notes: str })),
-      })),
+      learning: object({
+        lessons: listOf(object({
+          subject: str,
+          lesson_plan: str,
+          attitude: oneOf(LEARNING_ATTITUDES),
+          aptitude: oneOf(APTITUDES),
+          notes: str,
+        })),
+      }),
+      grades: listOf(object({ date, subject: str, exam: str, grade: str, notes: str })),
       symptoms: listOf(str),
       other: str,
       history: listOf(object({ version: int(1), timestamp, new: str, old: listOf(jsonObject) })),

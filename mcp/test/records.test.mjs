@@ -117,7 +117,7 @@ test("change descriptions and summaries", () => {
 });
 
 test("paths with list indexes", () => {
-  assert.deepEqual(parsePath("learning[0].lessons"), ["learning", 0, "lessons"]);
+  assert.deepEqual(parsePath("learning.lessons[0].notes"), ["learning", "lessons", 0, "notes"]);
   assert.equal(parsePath("a b"), undefined);
 });
 

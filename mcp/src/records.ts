@@ -27,7 +27,7 @@ export function preview(value: unknown, max = 160): string {
 }
 
 // ---------------------------------------------------------------------------
-// Field paths: "dossier.other", "learning[0].lessons"
+// Field paths: "dossier.other", "learning.lessons[0].notes"
 // ---------------------------------------------------------------------------
 
 export function parsePath(path: string): Segment[] | undefined {

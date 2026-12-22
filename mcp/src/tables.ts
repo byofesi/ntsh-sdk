@@ -33,7 +33,7 @@ const fullName = (r: Obj) => [text(r.first_name), text(r.last_name)].filter(Bool
 const join = (parts: unknown[]) => parts.map(text).filter(Boolean).join(" · ");
 const profileName = (r: Obj) => (isObject(r.profile) ? text(r.profile.name) : "");
 
-export const JOURNAL_PARTS = ["communications", "meals", "sleep", "learning", "symptoms", "attachments", "other"] as const;
+export const JOURNAL_PARTS = ["communications", "meals", "sleep", "learning", "grades", "symptoms", "attachments", "other"] as const;
 export const EXPENSE_GAPS = ["receipt", "category", "merchant"] as const;
 
 export const CONFIGS: TableConfig[] = [
@@ -164,7 +164,13 @@ const DESCRIPTIONS: Record<string, string> = {
   "journal.attachments": ATTACHMENTS,
   "journal.meals": "Meals: time eaten (24-hour HH:MM), what the meal contained, and ate_well (whether most of it was eaten).",
   "journal.sleep": "Sleep: start is when they fell asleep, stop when they woke up (24-hour HH:MM).",
-  "journal.learning": "Learning: attitude, lessons (subject, lesson plan, aptitude, notes) and grades (date, subject, exam, grade, notes).",
+  "journal.learning": "Learning: the lessons of the day.",
+  "journal.learning.lessons": "One item per lesson, each with its own attitude and aptitude.",
+  "journal.learning.lessons[].subject": "Name of the subject; reuse one from the Subjects list where it fits.",
+  "journal.learning.lessons[].lesson_plan": "What was taught, and the approach and method of teaching and assessment.",
+  "journal.learning.lessons[].attitude": "Overall attitude observed towards learning or receiving instruction.",
+  "journal.learning.lessons[].aptitude": "The observed capacity to comprehend the lesson.",
+  "journal.grades": "Exam results: the date the exam was taken, subject, exam or test name, grade (score, grade, percentage, points, classification or rating) and notes.",
   "journal.symptoms": "Symptoms observed.",
   "journal.other": "Anything else about the day.",
   "stays.type": "trip for travel, relocation for a move.",

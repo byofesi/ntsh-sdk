@@ -109,21 +109,24 @@ test("sleep: a stop at or before the start time is on the next day", () => {
 });
 
 const LEARNING = [
-  src("l3", "2026-12-03", { learning: [{ attitude: ["engaged", "unfocused"], lessons: [{ subject: "math ", aptitude: "capable" }, { subject: "Art", aptitude: "prodigy" }] }] }),
-  src("l2", "2026-12-02", {
-    learning: [
-      { attitude: ["defiant"], lessons: [{ subject: "Math", aptitude: "struggling" }, { subject: "MATH" }], grades: [{ subject: "Biology", grade: "A" }] },
-      { lessons: [{ subject: "Science" }] },
-    ],
+  src("l3", "2026-12-03", {
+    learning: { lessons: [{ subject: "math ", attitude: "engaged", aptitude: "capable" }, { subject: "Art", attitude: "unfocused", aptitude: "prodigy" }] },
   }),
-  src("l1", "2026-11-25", { learning: [{ attitude: ["engaged", "engaged", "bogus"], grades: [{ subject: "Math", grade: "B" }] }] }),
+  src("l2", "2026-12-02", {
+    learning: { lessons: [{ subject: "Math", attitude: "defiant", aptitude: "struggling" }, { subject: "MATH", attitude: "engaged" }, { subject: "Science" }] },
+    grades: [{ subject: "Biology", grade: "A" }],
+  }),
+  src("l1", "2026-11-25", { learning: { lessons: [{ attitude: ["engaged"] }, { attitude: "bogus" }] }, grades: [{ subject: "Math", grade: "B" }] }),
+  // Learning that is not an object holds no lessons.
+  src("l0", "2026-11-24", { learning: [{ lessons: [{ subject: "History", attitude: "engaged" }] }] }),
 ];
 
-test("learning: attitudes, and a subject's history from lesson subjects only", () => {
+test("learning: each lesson's attitude, and a subject's history from lesson subjects only", () => {
   const result = run(LEARNING, { topic: "learning", subject: "  MATH" });
   assert.deepEqual(result.subjects, ["Art", "math", "Science"]);
 
   const distribution = insight(result, "attitude_distribution");
+  assert.equal(distribution.unit, "lessons");
   assert.deepEqual(distribution.categories, ["engaged", "unmotivated", "unfocused", "uninterested", "disruptive", "defiant"]);
   assert.deepEqual(distribution.all, {
     values: [
@@ -131,18 +134,20 @@ test("learning: attitudes, and a subject's history from lesson subjects only", (
       { label: "unfocused", value: 1, entries: 1 },
       { label: "defiant", value: 1, entries: 1 },
     ],
-    entries: 3,
+    entries: 2,
   });
-  assert.deepEqual(reasons(distribution), { "no attitude": 1 });
+  // Science on 2026-12-02 has no attitude; on 2026-11-25 one attitude is a list and one is not a known value.
+  assert.deepEqual(reasons(distribution), { "no attitude": 3 });
 
   // The grade for Math on 2026-11-25 has no lesson, so that day is not part of the history.
   const attitudes = insight(result, "attitude_history");
   assert.equal(attitudes.subject, "math");
-  assert.deepEqual(attitudes.all.values.map((v) => [v.label, v.value]), [["engaged", 1], ["unfocused", 1], ["defiant", 1]]);
+  assert.deepEqual(attitudes.all, { values: [{ label: "engaged", value: 2, entries: 2 }, { label: "defiant", value: 1, entries: 1 }], entries: 2 });
   assert.deepEqual(
-    attitudes.by_date.map((d) => [d.label, d.values.map((v) => v.label)]),
-    [["2026-12-02", ["defiant"]], ["2026-12-03", ["engaged", "unfocused"]]],
+    attitudes.by_date.map((d) => [d.label, d.values.map((v) => [v.label, v.value])]),
+    [["2026-12-02", [["engaged", 1], ["defiant", 1]]], ["2026-12-03", [["engaged", 1]]]],
   );
+  assert.deepEqual(reasons(attitudes), {});
 
   const aptitudes = insight(result, "aptitude_history");
   assert.deepEqual(aptitudes.categories, ["prodigy", "capable", "struggling", "incapable"]);

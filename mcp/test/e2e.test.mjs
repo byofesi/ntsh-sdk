@@ -237,22 +237,29 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     assert.equal(records(await plugin.ok("search_journal", { has: "meals", profile: "Sam" })).length, 1);
   });
 
-  await t.test("journal: lessons name their subject; lesson subjects and symptoms are listed once each, alphabetically", async () => {
+  await t.test("journal: each lesson has its own attitude, grades sit beside learning, and subjects and symptoms are listed once each", async () => {
     assert.match(await plugin.read("ntsh://journal/subjects"), /No subjects used yet/);
     assert.match(await plugin.read("ntsh://journal/symptoms"), /No symptoms used yet/);
-    const lesson = { subject: "Math", lesson_plan: "Fractions", aptitude: "capable" };
-    const entry = ref(await plugin.ok("write_journal_entry", { date: daysAgo(2), profile: "Mia", learning: [{ attitude: ["engaged"], lessons: [lesson] }], symptoms: ["Headache", "cough"] }));
+    const lesson = { subject: "Math", lesson_plan: "Fractions", attitude: "engaged", aptitude: "capable" };
+    const entry = ref(await plugin.ok("write_journal_entry", { date: daysAgo(2), profile: "Mia", learning: { lessons: [lesson] }, symptoms: ["Headache", "cough"] }));
     await plugin.ok("write_journal_entry", {
       date: daysAgo(1),
-      learning: [{ lessons: [{ subject: "art", lesson_plan: "Colours" }], grades: [{ date: daysAgo(1), subject: "Biology", grade: "A" }, { subject: "math", grade: "B" }] }],
+      learning: { lessons: [{ subject: "art", lesson_plan: "Colours", attitude: "unfocused" }] },
+      grades: [{ date: daysAgo(1), subject: "Biology", grade: "A" }, { subject: "math", grade: "B" }],
       symptoms: ["headache", "Fever"],
     });
+    // A later lesson the same day is added beside the stored one.
+    const piano = { subject: "Piano", attitude: "unmotivated" };
+    await plugin.ok("write_journal_entry", { id: entry.id, updated_at: entry.updated_at, learning: { lessons: [piano] } });
     const [stored] = records(await plugin.ok("search_journal", { id: entry.id }));
-    assert.deepEqual(stored.learning[0].lessons, [lesson]);
-    await plugin.fails("write_journal_entry", { date: daysAgo(1), learning: [{ lessons: [{ subject: 7 }] }] }, /subject/);
+    assert.deepEqual(stored.learning, { lessons: [lesson, piano] });
+    assert.equal(records(await plugin.ok("search_journal", { has: "grades" })).length, 1);
+    await plugin.fails("write_journal_entry", { date: daysAgo(1), learning: { lessons: [{ subject: 7 }] } }, /subject/);
+    await plugin.fails("write_journal_entry", { date: daysAgo(1), learning: { lessons: [{ subject: "Art", attitude: ["engaged"] }] } }, /attitude/);
+    await plugin.fails("write_journal_entry", { date: daysAgo(1), learning: [{ lessons: [lesson] }] }, /learning: must be an object/);
     // Entries are read newest first, so a name's latest spelling is the one listed.
     // Grade subjects are not lesson subjects and stay out of the list.
-    assert.equal(await plugin.read("ntsh://journal/subjects"), "# Subjects list\n\n- art\n- Math");
+    assert.equal(await plugin.read("ntsh://journal/subjects"), "# Subjects list\n\n- art\n- Math\n- Piano");
     assert.equal(await plugin.read("ntsh://journal/symptoms"), "# Symptoms list\n\n- cough\n- Fever\n- headache");
   });
 
@@ -278,7 +285,8 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     assert.deepEqual(find(await insights({ topic: "meals", profile: "Sam" }), "meal_times").all.values.map((v) => v.label), ["12:00"]);
 
     const learning = await insights({ topic: "learning", subject: "math" });
-    assert.deepEqual(learning.subjects, ["art", "Math"]);
+    assert.deepEqual(learning.subjects, ["art", "Math", "Piano"]);
+    assert.deepEqual(find(learning, "attitude_distribution").all.values.map((v) => [v.label, v.value, v.entries]), [["engaged", 1, 1], ["unmotivated", 1, 1], ["unfocused", 1, 1]]);
     assert.deepEqual(find(learning, "attitude_history").all.values.map((v) => [v.label, v.value]), [["engaged", 1]]);
     assert.deepEqual(find(learning, "aptitude_history").by_date.map((d) => [d.label, d.values[0].label]), [[daysAgo(2), "capable"]]);
 

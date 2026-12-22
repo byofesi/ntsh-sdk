@@ -51,13 +51,27 @@ class ValidationTests(unittest.TestCase):
     def test_accepts_valid_payload(self):
         validate_payload(TABLES["journal"], {"meals": [{"time": "08:30", "meal": ["oats"], "ate_well": True}]})
 
-    def test_lessons_name_their_subject(self):
-        lesson = {"subject": "Math", "lesson_plan": "Fractions", "aptitude": "capable", "notes": "Quick"}
-        validate_payload(TABLES["journal"], {"learning": [{"attitude": ["engaged"], "lessons": [lesson]}]})
-        with self.assertRaisesRegex(ValidationError, r"lessons\[0\]\.subject: must be a string"):
-            validate_payload(TABLES["journal"], {"learning": [{"lessons": [{**lesson, "subject": 7}]}]})
-        with self.assertRaisesRegex(ValidationError, r"lessons\[0\]\.topic: unknown field"):
-            validate_payload(TABLES["journal"], {"learning": [{"lessons": [{**lesson, "topic": "Math"}]}]})
+    def test_learning_holds_lessons_and_grades_sit_beside_it(self):
+        lesson = {"subject": "Math", "lesson_plan": "Fractions", "attitude": "engaged", "aptitude": "capable",
+                  "notes": "Quick"}
+        grade = {"date": "2026-12-01", "subject": "Math", "exam": "Unit test", "grade": "A", "notes": "Retake"}
+        validate_payload(TABLES["journal"], {
+            "learning": {"lessons": [lesson, {**lesson, "subject": "Art", "attitude": "unfocused"}]},
+            "grades": [grade],
+        })
+        cases = [
+            ({"learning": {"lessons": [{**lesson, "subject": 7}]}}, r"learning\.lessons\[0\]\.subject: must be a string"),
+            ({"learning": {"lessons": [{**lesson, "topic": "Math"}]}}, r"learning\.lessons\[0\]\.topic: unknown field"),
+            ({"learning": {"lessons": [{**lesson, "attitude": ["engaged"]}]}},
+             r"learning\.lessons\[0\]\.attitude: must be one of"),
+            ({"learning": [{"lessons": [lesson]}]}, r"learning: must be an object"),
+            ({"learning": {"attitude": "engaged"}}, r"learning\.attitude: unknown field"),
+            ({"learning": {"grades": [grade]}}, r"learning\.grades: unknown field"),
+        ]
+        for payload, message in cases:
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ValidationError, message):
+                    validate_payload(TABLES["journal"], payload)
 
     def test_append_history_prunes_oldest(self):
         entry = {"history": [{"version": v, "timestamp": "2026-01-01T00:00:00Z", "new": "x", "old": []}

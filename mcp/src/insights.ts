@@ -275,7 +275,8 @@ function sleep(sources: Source[], months: string[]): Obj[] {
 
 const ATTITUDES: readonly string[] = LEARNING_ATTITUDES;
 const LEVELS: readonly string[] = APTITUDES;
-const attitudesOf = (item: Obj) => [...new Set(strings(item.attitude).filter((a) => ATTITUDES.includes(a)))];
+const lessonsOf = (payload: Obj) => objects(isObject(payload.learning) ? payload.learning.lessons : undefined);
+const oneOf = (value: unknown, values: readonly string[]) => (typeof value === "string" && values.includes(value) ? value : undefined);
 
 function learning(sources: Source[], months: string[], subject: string | undefined): { insights: Obj[]; subjects: string[] } {
   const subjects = new Map<string, string | null>();
@@ -284,24 +285,19 @@ function learning(sources: Source[], months: string[], subject: string | undefin
   const aptitudes = new Tally(true);
   const wanted = subject === undefined ? undefined : nameKey(subject);
   for (const source of sources) {
-    for (const item of objects(source.payload.learning)) {
-      const lessons = objects(item.lessons);
-      const named = lessons.map((l) => l.subject).filter((s): s is string => typeof s === "string" && s.trim() !== "");
-      spellings(named, subjects);
-      const shown = attitudesOf(item);
-      if (shown.length) for (const a of shown) distribution.add(source, a);
+    const lessons = lessonsOf(source.payload);
+    spellings(lessons.map((l) => l.subject).filter((s): s is string => typeof s === "string" && s.trim() !== ""), subjects);
+    for (const lesson of lessons) {
+      const attitude = oneOf(lesson.attitude, ATTITUDES);
+      if (attitude) distribution.add(source, attitude);
       else distribution.exclude("no attitude");
 
-      if (wanted === undefined) continue;
-      const mine = lessons.filter((l) => typeof l.subject === "string" && nameKey(l.subject) === wanted);
-      if (!mine.length) continue;
-      // The attitude of a learning record counts once for each subject among its lessons.
-      if (shown.length) for (const a of shown) attitudes.add(source, a);
+      if (wanted === undefined || typeof lesson.subject !== "string" || nameKey(lesson.subject) !== wanted) continue;
+      if (attitude) attitudes.add(source, attitude);
       else attitudes.exclude("no attitude");
-      for (const lesson of mine) {
-        if (typeof lesson.aptitude === "string" && LEVELS.includes(lesson.aptitude)) aptitudes.add(source, lesson.aptitude);
-        else aptitudes.exclude("no aptitude");
-      }
+      const aptitude = oneOf(lesson.aptitude, LEVELS);
+      if (aptitude) aptitudes.add(source, aptitude);
+      else aptitudes.exclude("no aptitude");
     }
   }
   const listed = [...subjects.values()].filter((s): s is string => s !== null).sort((a, b) => a.localeCompare(b));
@@ -310,8 +306,8 @@ function learning(sources: Source[], months: string[], subject: string | undefin
       {
         id: "attitude_distribution",
         question: "What is the learning attitude distribution for a given time period?",
-        unit: "learning records",
-        axes: { category: "Attitude", value: "Learning records" },
+        unit: "lessons",
+        axes: { category: "Attitude", value: "Lessons" },
         categories: ATTITUDES,
       },
       distribution,
@@ -326,7 +322,7 @@ function learning(sources: Source[], months: string[], subject: string | undefin
     history(
       "attitude_history",
       "What is the learning attitude history for a given subject?",
-      { unit: "learning records", axes: { category: "Attitude", value: "Learning records" }, categories: ATTITUDES },
+      { unit: "lessons", axes: { category: "Attitude", value: "Lessons" }, categories: ATTITUDES },
       attitudes,
     ),
     history("aptitude_history", "What is the aptitude history for a given subject?", { unit: "lessons", axes: { category: "Aptitude", value: "Lessons" }, categories: LEVELS }, aptitudes),

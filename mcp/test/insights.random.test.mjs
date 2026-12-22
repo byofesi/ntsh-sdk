@@ -54,11 +54,14 @@ function household(seed) {
       payload: {
         meals: list(4, () => ({ time: maybe(0.9, time), ate_well: maybe(0.8, () => pick([true, false, true, "yes"])) })),
         sleep: list(3, () => ({ start: maybe(0.9, time), stop: maybe(0.85, time) })),
-        learning: list(2, () => ({
-          attitude: r() < 0.05 ? "engaged" : list(3, () => pick([...LEARNING_ATTITUDES, "bogus"])),
-          lessons: list(3, () => ({ subject: pick(["Math", " math", "MATH ", "Art", "art", "", 7, undefined]), aptitude: pick([...APTITUDES, "genius", undefined]) })),
-          grades: [{ subject: pick(["Biology", "Math"]), grade: "A" }],
-        })),
+        learning: r() < 0.05 ? pick([[], "x", { lessons: "x" }]) : {
+          lessons: list(3, () => ({
+            subject: pick(["Math", " math", "MATH ", "Art", "art", "", 7, undefined]),
+            attitude: pick([...LEARNING_ATTITUDES, "bogus", ["engaged"], undefined]),
+            aptitude: pick([...APTITUDES, "genius", undefined]),
+          })),
+        },
+        grades: list(2, () => ({ subject: pick(["Biology", "Math"]), grade: "A" })),
         symptoms: list(3, () => pick(["cough", "Cough ", "fever", "FEVER", "rash", "", 3])),
       },
     });
@@ -172,6 +175,16 @@ test("random households: totals match an independent count", () => {
     const totals = build(h, "expenses").insights.filter((i) => i.id === "spending_total" && i.currency);
     assert.deepEqual(totals.map((i) => i.currency), [...expected.keys()].sort());
     for (const i of totals) assert.equal(i.all.value, expected.get(i.currency) / (i.currency === "JPY" ? 1 : 100));
+
+    const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
+    const lessons = h.journal.flatMap((e) => (isObj(e.payload.learning) && Array.isArray(e.payload.learning.lessons) ? e.payload.learning.lessons.filter(isObj) : []));
+    const learning = build(h, "learning", { subject: "math" }).insights;
+    const withAttitude = lessons.filter((l) => LEARNING_ATTITUDES.includes(l.attitude));
+    assert.equal(sum(learning[0].all.values.map((v) => v.value)), withAttitude.length);
+    assert.equal(withAttitude.length + (learning[0].excluded?.find((e) => e.reason === "no attitude")?.count ?? 0), lessons.length);
+    const math = lessons.filter((l) => typeof l.subject === "string" && l.subject.trim().toLowerCase() === "math");
+    assert.equal(sum(learning[1].all.values.map((v) => v.value)), math.filter((l) => LEARNING_ATTITUDES.includes(l.attitude)).length);
+    assert.equal(sum(learning[2].all.values.map((v) => v.value)), math.filter((l) => APTITUDES.includes(l.aptitude)).length);
 
     const history = build(h, "symptoms", { symptom: "fever" }).insights[1];
     const withFever = h.journal.filter((e) => Array.isArray(e.payload.symptoms) && e.payload.symptoms.some((s) => typeof s === "string" && s.trim().toLowerCase() === "fever"));

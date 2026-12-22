@@ -50,9 +50,15 @@ test("rejects invalid payloads before encryption", () => {
   validatePayload(TABLES.journal, { meals: [{ time: "08:30", meal: ["oats"], ate_well: true }] });
 });
 
-test("lessons name their subject", () => {
-  const lesson = { subject: "Math", lesson_plan: "Fractions", aptitude: "capable", notes: "Quick" };
-  validatePayload(TABLES.journal, { learning: [{ attitude: ["engaged"], lessons: [lesson] }] });
-  assert.throws(() => validatePayload(TABLES.journal, { learning: [{ lessons: [{ ...lesson, subject: 7 }] }] }), /lessons\[0\]\.subject: must be a string/);
-  assert.throws(() => validatePayload(TABLES.journal, { learning: [{ lessons: [{ ...lesson, topic: "Math" }] }] }), /lessons\[0\]\.topic: unknown field/);
+test("learning holds lessons, each with one attitude; grades sit beside learning", () => {
+  const lesson = { subject: "Math", lesson_plan: "Fractions", attitude: "engaged", aptitude: "capable", notes: "Quick" };
+  const grade = { date: "2026-12-01", subject: "Math", exam: "Unit test", grade: "A", notes: "Retake" };
+  validatePayload(TABLES.journal, { learning: { lessons: [lesson, { ...lesson, subject: "Art", attitude: "unfocused" }] }, grades: [grade] });
+  const fails = (payload, message) => assert.throws(() => validatePayload(TABLES.journal, payload), message);
+  fails({ learning: { lessons: [{ ...lesson, subject: 7 }] } }, /learning\.lessons\[0\]\.subject: must be a string/);
+  fails({ learning: { lessons: [{ ...lesson, topic: "Math" }] } }, /learning\.lessons\[0\]\.topic: unknown field/);
+  fails({ learning: { lessons: [{ ...lesson, attitude: ["engaged"] }] } }, /learning\.lessons\[0\]\.attitude: must be one of/);
+  fails({ learning: [{ lessons: [lesson] }] }, /learning: must be an object/);
+  fails({ learning: { attitude: "engaged" } }, /learning\.attitude: unknown field/);
+  fails({ learning: { grades: [grade] } }, /learning\.grades: unknown field/);
 });

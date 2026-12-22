@@ -1008,7 +1008,7 @@ export const RESOURCES: Resource[] = [
     },
   },
   valuesList("journal", "subjects", "Subjects list", "Alphabetical list of the subjects of the lessons recorded in journal entries.", (p) =>
-    objects(p.learning).flatMap((l) => objects(l.lessons).map((lesson) => lesson.subject)),
+    objects(isObject(p.learning) ? p.learning.lessons : undefined).map((lesson) => lesson.subject),
   ),
   valuesList("journal", "symptoms", "Symptoms list", "Alphabetical list of the symptoms recorded in journal entries.", (p) =>
     Array.isArray(p.symptoms) ? p.symptoms : [],
