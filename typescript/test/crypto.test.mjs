@@ -8,9 +8,12 @@ import {
   ValidationError,
   WRAPPED_DEK_BYTES,
   fromBase64,
+  MAINTENANCE_CATEGORIES,
+  RECORD_TABLES,
   fromHex,
   open,
   seal,
+  validateColumns,
   validatePayload,
 } from "../dist/collection.js";
 
@@ -61,4 +64,36 @@ test("learning holds lessons, each with one attitude; grades sit beside learning
   fails({ learning: [{ lessons: [lesson] }] }, /learning: must be an object/);
   fails({ learning: { attitude: "engaged" } }, /learning\.attitude: unknown field/);
   fails({ learning: { grades: [grade] } }, /learning\.grades: unknown field/);
+});
+
+test("maintenance and predictions: payloads, required dates and grants", () => {
+  validatePayload(TABLES.maintenance, {
+    address: "1 Elm St",
+    type: ["servicing", "repair"],
+    category: "water_heating",
+    next_date: "2027-06-01",
+    service_provider: { name: "Acme Plumbing", contact_methods: [{ type: "phone", value: "+15551234567", primary: true }] },
+    notes: "Flushed the tank",
+    attachments: [{ url: "invoice.pdf", caption: "Invoice" }],
+  });
+  validatePayload(TABLES.predictions, { prediction: "Rain on Friday", reasoning: "Front moving in", confidence: "70%", outcome: "confirmed", notes: "" });
+  assert.equal(MAINTENANCE_CATEGORIES.length, 44);
+  assert.equal(new Set(MAINTENANCE_CATEGORIES).size, 44);
+  const fails = (table, payload, message) => assert.throws(() => validatePayload(TABLES[table], payload), message);
+  fails("maintenance", { category: "water" }, /category: must be one of/);
+  fails("maintenance", { type: "repair" }, /type: must be an array/);
+  fails("maintenance", { type: ["repair", "repair"] }, /type/);
+  fails("maintenance", { service_provider: { contact_methods: [{ type: "phone", value: "555" }] } }, /E\.164/);
+  fails("maintenance", { service_provider: { contact_methods: [{ type: "email", value: "a@b.co", label: "personal" }] } }, /label: unknown field/);
+  fails("maintenance", { date: "2026-01-01" }, /date: unknown field/);
+  fails("predictions", { outcome: "partial" }, /outcome: must be one of: confirmed, inconclusive, refuted/);
+  fails("predictions", { confidence: 0.7 }, /confidence: must be a string/);
+  fails("predictions", { resolution_date: "2026-01-01" }, /resolution_date: unknown field/);
+  assert.throws(() => validateColumns(TABLES.maintenance, {}, "create"), /date/);
+  assert.throws(() => validateColumns(TABLES.predictions, { profile_id: null }, "create"), /resolution_date/);
+  assert.throws(() => validateColumns(TABLES.maintenance, { profile_id: null }, "create"), /profile_id/);
+  validateColumns(TABLES.maintenance, { date: "2026-01-01" }, "create");
+  validateColumns(TABLES.predictions, { resolution_date: "2026-01-01", profile_id: null }, "create");
+  assert.ok(RECORD_TABLES.includes("maintenance") && RECORD_TABLES.includes("predictions"));
+  validatePayload(TABLES.connected_accounts, { tables: ["maintenance", "predictions"] });
 });

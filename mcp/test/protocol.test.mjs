@@ -46,6 +46,8 @@ test("discover, list and version checks", async () => {
     "search_journal", "write_journal_entry",
     "search_stays", "write_stay",
     "search_expenses", "write_expense",
+    "search_maintenance", "write_maintenance_record",
+    "search_predictions", "write_prediction",
     "get_insights",
     "delete_record",
   ]);

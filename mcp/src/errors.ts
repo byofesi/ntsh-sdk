@@ -58,7 +58,7 @@ export function describeFailure(err: unknown, action: Action, noun: string): str
         return `${NOT_DONE[action]} There is no ${noun} with that id. Use an id from a search result; ids of other kinds of records do not work here.`;
       case "FK001":
         return action === "delete"
-          ? `${NOT_DONE[action]} This profile still has contacts, journal entries or expenses linked to it. Move them to another profile or delete them first.`
+          ? `${NOT_DONE[action]} This profile still has contacts, journal entries, expenses or predictions linked to it. Move them to another profile or delete them first.`
           : `${NOT_DONE[action]} The linked profile does not exist. Use search_profiles to find the right one.`;
       case "IM001":
         return `${NOT_DONE[action]} Journal entries can only be changed within 14 days of being created. Create a new entry instead; it can have the same date.`;

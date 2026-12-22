@@ -36,7 +36,7 @@ const BACKOFF_BASE_MS = 500;
 const BACKOFF_MAX_MS = 30_000;
 const NULL_FILTER = "null";
 
-export const RECORD_TABLES = ["profiles", "contacts", "journal", "stays", "expenses"] as const;
+export const RECORD_TABLES = ["profiles", "contacts", "journal", "stays", "expenses", "maintenance", "predictions"] as const;
 export type RecordTable = (typeof RECORD_TABLES)[number];
 export type CollectionTable = RecordTable | "connected_accounts";
 
@@ -56,6 +56,33 @@ export const STAY_PURPOSES = ["tourism", "work", "study", "transit", "medical", 
 export const CONTACT_LABELS = ["personal", "professional", "other"] as const;
 export const PROFILE_CONTACT_TYPES = ["email", "phone", "address", "social"] as const;
 export const CONTACT_CONTACT_TYPES = ["email", "phone", "address", "social", "website"] as const;
+export const MAINTENANCE_TYPES = ["servicing", "repair", "inspection", "replacement", "upgrade"] as const;
+/** Maintenance categories by system; a record stores only the category. */
+export const MAINTENANCE_CATEGORY_GROUPS = {
+  water: [
+    "water_filtration", "water_disinfection", "water_conditioning", "water_heating", "water_cooling",
+    "storage_and_reservoirs", "pumps", "wells_and_boreholes", "supply_pipes", "drains_and_waste_pipes", "terminal_fixtures",
+  ],
+  air: [
+    "air_heating", "air_cooling", "ventilation_and_air_exchange", "air_filtration", "dehumidification",
+    "humidification", "ducts_and_vents", "climate_controller_devices",
+  ],
+  power: [
+    "power_generation", "power_storage", "power_distribution", "fuel_storage", "fuel_distribution",
+    "outlets_and_switches", "lighting",
+  ],
+  structure_interiors: ["ceilings", "interior_walls", "interior_floors", "doors"],
+  structure_exteriors: ["roof_and_gutters", "exterior_walls", "windows", "foundation"],
+  outdoors: [
+    "trees_and_hedges", "lawn_and_garden", "walkways_and_driveways", "septic_systems", "water_features",
+    "outdoor_living_surfaces", "fencing", "gates",
+  ],
+  fire_and_safety: ["fire_and_safety_systems"],
+  other: ["other"],
+} as const;
+export const MAINTENANCE_CATEGORIES = Object.values(MAINTENANCE_CATEGORY_GROUPS).flat() as readonly MaintenanceCategory[];
+export type MaintenanceCategory = (typeof MAINTENANCE_CATEGORY_GROUPS)[keyof typeof MAINTENANCE_CATEGORY_GROUPS][number];
+export const PREDICTION_OUTCOMES = ["confirmed", "inconclusive", "refuted"] as const;
 
 // ---------------------------------------------------------------------------
 // Payload types
@@ -146,6 +173,24 @@ export interface Expense {
   attachments?: Attachment[];
 }
 
+export interface Maintenance {
+  address?: string;
+  type?: (typeof MAINTENANCE_TYPES)[number][];
+  category?: MaintenanceCategory;
+  next_date?: string;
+  service_provider?: { name?: string; contact_methods?: Omit<ContactMethod, "label">[] };
+  notes?: string;
+  attachments?: Attachment[];
+}
+
+export interface Prediction {
+  prediction?: string;
+  reasoning?: string;
+  confidence?: string;
+  outcome?: (typeof PREDICTION_OUTCOMES)[number];
+  notes?: string;
+}
+
 export interface Permissions { profiles?: string[]; tables?: RecordTable[] }
 
 export interface InboxPayload { profile?: string; message?: string }
@@ -211,6 +256,7 @@ function checkContactValue(method: Record<string, unknown>): string | undefined 
 const attachment = object({ url: str, caption: str });
 const contactMethod = (types: readonly string[]) =>
   object({ type: oneOf(types), label: oneOf(CONTACT_LABELS), value: str, primary: bool }, checkContactValue);
+const unlabelledContactMethod = object({ type: oneOf(CONTACT_CONTACT_TYPES), value: str, primary: bool }, checkContactValue);
 const gift = object({ date, reason: str, gift: str });
 
 export interface ColumnSpec {
@@ -305,6 +351,28 @@ export const TABLES: Record<CollectionTable | "inbox", TableDefinition> = {
       attachments: listOf(attachment),
     }),
     columns: { profile_id: profileRef, date: { kind: "date", required: true } },
+  },
+  maintenance: {
+    payload: object({
+      address: str,
+      type: multiSelect(MAINTENANCE_TYPES),
+      category: oneOf(MAINTENANCE_CATEGORIES),
+      next_date: date,
+      service_provider: object({ name: str, contact_methods: listOf(unlabelledContactMethod) }),
+      notes: str,
+      attachments: listOf(attachment),
+    }),
+    columns: { date: { kind: "date", required: true } },
+  },
+  predictions: {
+    payload: object({
+      prediction: str,
+      reasoning: str,
+      confidence: str,
+      outcome: oneOf(PREDICTION_OUTCOMES),
+      notes: str,
+    }),
+    columns: { profile_id: profileRef, resolution_date: { kind: "date", required: true } },
   },
   connected_accounts: {
     payload: object({ profiles: listOf(str), tables: multiSelect(RECORD_TABLES) }),
@@ -1045,6 +1113,8 @@ export class Client {
   readonly journal: Collection<JournalEntry>;
   readonly stays: Collection<Stay>;
   readonly expenses: Collection<Expense>;
+  readonly maintenance: Collection<Maintenance>;
+  readonly predictions: Collection<Prediction>;
   readonly connections: ConnectedAccounts;
   readonly inbox: Inbox;
   private currentKeyring: Keyring;
@@ -1063,6 +1133,8 @@ export class Client {
     this.journal = new Collection<JournalEntry>(this, "journal");
     this.stays = new Collection<Stay>(this, "stays");
     this.expenses = new Collection<Expense>(this, "expenses");
+    this.maintenance = new Collection<Maintenance>(this, "maintenance");
+    this.predictions = new Collection<Prediction>(this, "predictions");
     this.connections = new ConnectedAccounts(this);
     this.inbox = new Inbox(this);
   }

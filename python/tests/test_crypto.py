@@ -2,7 +2,8 @@ import json
 import unittest
 from pathlib import Path
 
-from ntsh import TABLES, Keyring, ValidationError, append_history, validate_payload
+from ntsh import RECORD_TABLES, TABLES, Keyring, ValidationError, append_history, validate_columns, validate_payload
+from ntsh.collection import MAINTENANCE_CATEGORIES
 from ntsh.crypto import WRAPPED_DEK_BYTES, from_base64, from_hex, open_envelope, seal
 
 VECTORS = json.loads((Path(__file__).resolve().parents[2] / "test-vectors.json").read_text(encoding="utf-8"))
@@ -72,6 +73,47 @@ class ValidationTests(unittest.TestCase):
             with self.subTest(message=message):
                 with self.assertRaisesRegex(ValidationError, message):
                     validate_payload(TABLES["journal"], payload)
+
+    def test_maintenance_and_predictions(self):
+        validate_payload(TABLES["maintenance"], {
+            "address": "1 Elm St",
+            "type": ["servicing", "repair"],
+            "category": "water_heating",
+            "next_date": "2027-06-01",
+            "service_provider": {"name": "Acme Plumbing",
+                                 "contact_methods": [{"type": "phone", "value": "+15551234567", "primary": True}]},
+            "notes": "Flushed the tank",
+            "attachments": [{"url": "invoice.pdf", "caption": "Invoice"}],
+        })
+        validate_payload(TABLES["predictions"], {"prediction": "Rain on Friday", "reasoning": "Front moving in",
+                                                 "confidence": "70%", "outcome": "confirmed", "notes": ""})
+        self.assertEqual(len(MAINTENANCE_CATEGORIES), 44)
+        self.assertEqual(len(set(MAINTENANCE_CATEGORIES)), 44)
+        cases = [
+            ("maintenance", {"category": "water"}, r"category: must be one of"),
+            ("maintenance", {"type": "repair"}, r"type: must be an array"),
+            ("maintenance", {"service_provider": {"contact_methods": [{"type": "phone", "value": "555"}]}}, r"E\.164"),
+            ("maintenance", {"service_provider": {"contact_methods": [{"type": "email", "value": "a@b.co",
+                                                                       "label": "personal"}]}},
+             r"label: unknown field"),
+            ("maintenance", {"date": "2026-01-01"}, r"date: unknown field"),
+            ("predictions", {"outcome": "partial"}, r"outcome: must be one of: confirmed, inconclusive, refuted"),
+            ("predictions", {"confidence": 0.7}, r"confidence: must be a string"),
+        ]
+        for table, payload, message in cases:
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ValidationError, message):
+                    validate_payload(TABLES[table], payload)
+        with self.assertRaisesRegex(ValidationError, "date"):
+            validate_columns(TABLES["maintenance"], {}, "create")
+        with self.assertRaisesRegex(ValidationError, "resolution_date"):
+            validate_columns(TABLES["predictions"], {"profile_id": None}, "create")
+        with self.assertRaisesRegex(ValidationError, "profile_id"):
+            validate_columns(TABLES["maintenance"], {"profile_id": None}, "create")
+        validate_columns(TABLES["maintenance"], {"date": "2026-01-01"}, "create")
+        validate_columns(TABLES["predictions"], {"resolution_date": "2026-01-01", "profile_id": None}, "create")
+        self.assertIn("predictions", RECORD_TABLES)
+        validate_payload(TABLES["connected_accounts"], {"tables": ["maintenance", "predictions"]})
 
     def test_append_history_prunes_oldest(self):
         entry = {"history": [{"version": v, "timestamp": "2026-01-01T00:00:00Z", "new": "x", "old": []}

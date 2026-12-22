@@ -342,7 +342,7 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     await plugin.fails("delete_record", { table: "expenses", id: lunch.id, updated_at: "2000-01-01T00:00:00Z" }, /changed after you read it/);
     await plugin.fails("delete_record", { table: "profiles", id: mia.id }, /updated_at: is required/);
     const [profile] = records(await plugin.ok("search_profiles", { id: mia.id }));
-    await plugin.fails("delete_record", { table: "profiles", id: mia.id, updated_at: profile.updated_at }, /still has contacts, journal entries or expenses/);
+    await plugin.fails("delete_record", { table: "profiles", id: mia.id, updated_at: profile.updated_at }, /still has contacts, journal entries, expenses or predictions/);
     assert.match(await plugin.ok("delete_record", { table: "expenses", id: lunch.id, updated_at: lunch.updated_at }), /Deleted the expense.*Cafe Luna/s);
     await plugin.fails("search_expenses", { id: lunch.id }, /no expense with that id/);
     const listing = cli(home, ["recover"]);
@@ -360,6 +360,59 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
   await t.test("changed records keep a copy of their previous version", async () => {
     const dir = join(home, "recovery", "profiles");
     assert.ok(readdirSync(dir).length >= 2, "overwrite and clear each left a copy");
+  });
+
+  await t.test("maintenance and predictions: required dates, checked fields, predictions editable after their date", async () => {
+    const heater = ref(await plugin.ok("write_maintenance_record", {
+      date: daysAgo(3),
+      address: "1 Elm St",
+      type: ["servicing", "inspection"],
+      category: "water_heating",
+      next_date: daysAgo(-180),
+      service_provider: { name: "Acme Plumbing", contact_methods: [{ type: "phone", value: "+15551234567", primary: true }] },
+    }));
+    await plugin.ok("write_maintenance_record", { date: daysAgo(400), address: "1 Elm St", type: ["repair"], category: "roof_and_gutters" });
+    await plugin.fails("write_maintenance_record", { address: "1 Elm St" }, /date/);
+    await plugin.fails("write_maintenance_record", { date: daysAgo(1), category: "water" }, /category: must be one of/);
+    await plugin.fails("write_maintenance_record", { date: daysAgo(1), type: ["repair", "repair"] }, /type/);
+    await plugin.fails("write_maintenance_record", { date: daysAgo(1), service_provider: { contact_methods: [{ type: "phone", value: "555" }] } }, /E\.164/);
+    await plugin.fails("write_maintenance_record", { date: daysAgo(1), profile: "Mia" }, /profile/);
+    await plugin.ok("write_maintenance_record", { id: heater.id, updated_at: heater.updated_at, type: ["repair"], notes: "Replaced the anode" });
+    const [stored] = records(await plugin.ok("search_maintenance", { id: heater.id }));
+    assert.deepEqual(stored.type, ["servicing", "inspection", "repair"]);
+    assert.equal(stored.service_provider.name, "Acme Plumbing");
+    assert.equal(stored.date, daysAgo(3));
+    assert.deepEqual(records(await plugin.ok("search_maintenance", { category: "roof_and_gutters" })).map((r) => r.date), [daysAgo(400)]);
+    assert.deepEqual(records(await plugin.ok("search_maintenance", { type: "repair", text: "elm" })).map((r) => r.date), [daysAgo(3), daysAgo(400)]);
+    assert.match(await plugin.ok("write_maintenance_record", { date: daysAgo(-5), address: "2 Oak Rd" }), /in the future/);
+
+    const ava = ref(await plugin.ok("write_profile", { first_name: "Ava" }));
+    const puzzle = ref(await plugin.ok("write_prediction", {
+      resolution_date: daysAgo(2), profile: "Ava", prediction: "Ava finishes the puzzle", reasoning: "The edges are done", confidence: "70%",
+    }));
+    await plugin.ok("write_prediction", { resolution_date: daysAgo(-30), prediction: "Snow before the month ends", confidence: "likely" });
+    await plugin.fails("write_prediction", { prediction: "No date" }, /resolution_date/);
+    await plugin.fails("write_prediction", { resolution_date: daysAgo(1), outcome: "partial" }, /outcome: must be one of/);
+    await plugin.fails("write_prediction", { resolution_date: daysAgo(1), confidence: 0.7 }, /confidence: must be a string/);
+    const open = records(await plugin.ok("search_predictions", { outcome: "none" }));
+    assert.deepEqual(open.map((p) => p.prediction), ["Snow before the month ends", "Ava finishes the puzzle"]);
+    const due = records(await plugin.ok("search_predictions", { date_to: daysAgo(0), outcome: "none" }));
+    assert.deepEqual(due.map((p) => p.prediction), ["Ava finishes the puzzle"]);
+    assert.equal(due[0].profile.name, "Ava");
+    // Past its resolution date a prediction still takes its outcome, and later corrections.
+    let settled = ref(await plugin.ok("write_prediction", { id: puzzle.id, updated_at: puzzle.updated_at, outcome: "confirmed", notes: "Done by lunch" }));
+    settled = ref(await plugin.ok("write_prediction", {
+      id: puzzle.id, updated_at: settled.updated_at, outcome: "inconclusive", resolution_date: daysAgo(1), overwrite: ["outcome", "resolution_date"],
+    }));
+    const [after] = records(await plugin.ok("search_predictions", { id: puzzle.id }));
+    assert.equal(after.outcome, "inconclusive");
+    assert.equal(after.resolution_date, daysAgo(1));
+    assert.equal(after.notes, "Done by lunch");
+    assert.deepEqual(records(await plugin.ok("search_predictions", { outcome: "inconclusive" })).map((p) => p.id), [puzzle.id]);
+    const [profile] = records(await plugin.ok("search_profiles", { id: ava.id }));
+    await plugin.fails("delete_record", { table: "profiles", id: ava.id, updated_at: profile.updated_at }, /predictions linked to it/);
+    assert.match(await plugin.ok("delete_record", { table: "predictions", id: puzzle.id, updated_at: settled.updated_at }), /Deleted the prediction/);
+    assert.match(await plugin.ok("delete_record", { table: "profiles", id: ava.id, updated_at: profile.updated_at }), /Deleted the profile/);
   });
 
   await t.test("setup: keys are checked before saving; existing keys are kept unless switched", async () => {

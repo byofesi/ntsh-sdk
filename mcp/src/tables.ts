@@ -3,7 +3,16 @@
  * the SDK's table definitions so the two never drift apart.
  */
 
-import { RELATIONSHIPS, STAY_TYPES, TABLES, type Field, type RecordTable } from "@ntsh.fyi/sdk";
+import {
+  MAINTENANCE_CATEGORIES,
+  MAINTENANCE_TYPES,
+  PREDICTION_OUTCOMES,
+  RELATIONSHIPS,
+  STAY_TYPES,
+  TABLES,
+  type Field,
+  type RecordTable,
+} from "@ntsh.fyi/sdk";
 import { fromMinorUnits, isEmpty, isObject, type Obj } from "./records.js";
 
 export type Filter = { schema: Obj; test: (payload: Obj, value: unknown) => boolean };
@@ -15,7 +24,7 @@ export interface TableConfig {
   searchTool: string;
   writeTool: string;
   /** Column used for date ranges and newest-first ordering. */
-  dateColumn?: "date" | "arrival_date";
+  dateColumn?: "date" | "arrival_date" | "resolution_date";
   /** Client-writable date columns. */
   dateColumns: string[];
   /** Whether records can belong to a profile. */
@@ -32,6 +41,7 @@ const lower = (v: unknown) => text(v).toLowerCase();
 const fullName = (r: Obj) => [text(r.first_name), text(r.last_name)].filter(Boolean).join(" ");
 const join = (parts: unknown[]) => parts.map(text).filter(Boolean).join(" · ");
 const profileName = (r: Obj) => (isObject(r.profile) ? text(r.profile.name) : "");
+const clip = (v: unknown, max = 80) => (text(v).length > max ? `${text(v).slice(0, max - 1)}…` : text(v));
 
 export const JOURNAL_PARTS = ["communications", "meals", "sleep", "learning", "grades", "symptoms", "attachments", "other"] as const;
 export const EXPENSE_GAPS = ["receipt", "category", "merchant"] as const;
@@ -134,6 +144,50 @@ export const CONFIGS: TableConfig[] = [
     },
     label: (r) => join([r.date, `${text(r.currency)} ${text(r.amount)}`.trim(), r.merchant || r.category]),
   },
+  {
+    table: "maintenance",
+    noun: "maintenance record",
+    plural: "maintenance records",
+    searchTool: "search_maintenance",
+    writeTool: "write_maintenance_record",
+    dateColumn: "date",
+    dateColumns: ["date"],
+    hasProfile: false,
+    pastDates: ["date"],
+    filters: {
+      category: {
+        schema: { type: "string", enum: [...MAINTENANCE_CATEGORIES], description: "Only records in this category." },
+        test: (p, v) => p.category === v,
+      },
+      type: {
+        schema: { type: "string", enum: [...MAINTENANCE_TYPES], description: "Only records of this type of maintenance." },
+        test: (p, v) => Array.isArray(p.type) && p.type.includes(v),
+      },
+    },
+    label: (r) => join([r.date, r.address, r.category, Array.isArray(r.type) ? r.type.join(", ") : ""]),
+  },
+  {
+    table: "predictions",
+    noun: "prediction",
+    plural: "predictions",
+    searchTool: "search_predictions",
+    writeTool: "write_prediction",
+    dateColumn: "resolution_date",
+    dateColumns: ["resolution_date"],
+    hasProfile: true,
+    pastDates: [],
+    filters: {
+      outcome: {
+        schema: {
+          type: "string",
+          enum: [...PREDICTION_OUTCOMES, "none"],
+          description: "Only predictions with this outcome; none for those not yet settled.",
+        },
+        test: (p, v) => (v === "none" ? isEmpty(p.outcome) : p.outcome === v),
+      },
+    },
+    label: (r) => join([`resolves ${text(r.resolution_date)}`, profileName(r), clip(r.prediction), r.outcome || "not settled"]),
+  },
 ];
 
 export const CONFIG_BY_TABLE = new Map(CONFIGS.map((c) => [c.table, c]));
@@ -183,6 +237,20 @@ const DESCRIPTIONS: Record<string, string> = {
   "expenses.category": "Reuse an existing category where one fits (search_expenses with show: categories).",
   "expenses.tags": "Up to 5 tags; reuse existing tags where they fit.",
   "expenses.attachments": `Receipts or invoices. ${ATTACHMENTS}`,
+  "maintenance.address": "Address of the property where the maintenance was done; reuse the spelling already recorded for the same property.",
+  "maintenance.type": "The type of maintenance done; several may apply.",
+  "maintenance.category":
+    "The system worked on, by function rather than appliance name (a water heater is water_heating, a furnace air_heating). " +
+    "storage_and_reservoirs, pumps, wells_and_boreholes and terminal_fixtures are water systems; outdoor_living_surfaces covers terraces, patios, porches, decks, verandas, loggias and balconies; " +
+    "fire_and_safety_systems covers hydrants, sprinklers and pressurised gas systems. Only fixtures, structures and grounds of real property; other for anything else.",
+  "maintenance.next_date": "Date of the next scheduled maintenance for this activity, YYYY-MM-DD.",
+  "maintenance.service_provider": "The person or company that did the work.",
+  "maintenance.service_provider.contact_methods": CONTACT_METHODS,
+  "maintenance.attachments": `Photos, warranties, inspection reports, blueprints, receipts, invoices or similar. ${ATTACHMENTS}`,
+  "predictions.prediction": "What is predicted.",
+  "predictions.reasoning": "The working hypothesis behind the prediction.",
+  "predictions.confidence": "How confident the prediction is, e.g. 70% or very likely.",
+  "predictions.outcome": "How the prediction turned out; leave out until it is settled.",
 };
 
 const COLUMN_DESCRIPTIONS: Record<string, string> = {
@@ -190,6 +258,8 @@ const COLUMN_DESCRIPTIONS: Record<string, string> = {
   "expenses.date": "The date of the expense, YYYY-MM-DD. Required for a new expense.",
   "stays.arrival_date": "Date of arrival, YYYY-MM-DD. Required for a new stay.",
   "stays.departure_date": "Date of departure, YYYY-MM-DD. Leave out while the stay is ongoing.",
+  "maintenance.date": "The date the maintenance was done, YYYY-MM-DD. Required for a new record.",
+  "predictions.resolution_date": "The date by which the outcome must be settled, YYYY-MM-DD. Required for a new prediction.",
 };
 
 const DATE_PATTERN = "^\\d{4}-\\d{2}-\\d{2}$";
@@ -288,7 +358,7 @@ export function searchSchema(c: TableConfig): Obj {
   };
   if (c.hasProfile) properties.profile = { type: "string", description: "Only records of this profile (name or id)." };
   if (c.dateColumn) {
-    const what = c.dateColumn === "arrival_date" ? "arrival date" : "date";
+    const what = c.dateColumn === "date" ? "date" : c.dateColumn.replace("_", " ");
     properties.date_from = { type: "string", pattern: DATE_PATTERN, description: `Earliest ${what}, YYYY-MM-DD.` };
     properties.date_to = { type: "string", pattern: DATE_PATTERN, description: `Latest ${what}, YYYY-MM-DD.` };
   }

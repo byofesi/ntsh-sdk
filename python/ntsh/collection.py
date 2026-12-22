@@ -43,7 +43,7 @@ _BACKOFF_MAX_SECONDS = 30.0
 _NULL_FILTER = "null"
 _USER_AGENT = "ntsh-python/1.0"
 
-RECORD_TABLES = ("profiles", "contacts", "journal", "stays", "expenses")
+RECORD_TABLES = ("profiles", "contacts", "journal", "stays", "expenses", "maintenance", "predictions")
 INBOX_STATUSES = ("pending", "processing", "approved", "rejected")
 RELATIONSHIPS = (
     "romantic_partner_spouse", "friend", "relative_family", "colleague", "acquaintance",
@@ -58,6 +58,33 @@ STAY_PURPOSES = ("tourism", "work", "study", "transit", "medical", "other")
 CONTACT_LABELS = ("personal", "professional", "other")
 PROFILE_CONTACT_TYPES = ("email", "phone", "address", "social")
 CONTACT_CONTACT_TYPES = ("email", "phone", "address", "social", "website")
+MAINTENANCE_TYPES = ("servicing", "repair", "inspection", "replacement", "upgrade")
+#: Maintenance categories by system; a record stores only the category.
+MAINTENANCE_CATEGORY_GROUPS = {
+    "water": (
+        "water_filtration", "water_disinfection", "water_conditioning", "water_heating", "water_cooling",
+        "storage_and_reservoirs", "pumps", "wells_and_boreholes", "supply_pipes", "drains_and_waste_pipes",
+        "terminal_fixtures",
+    ),
+    "air": (
+        "air_heating", "air_cooling", "ventilation_and_air_exchange", "air_filtration", "dehumidification",
+        "humidification", "ducts_and_vents", "climate_controller_devices",
+    ),
+    "power": (
+        "power_generation", "power_storage", "power_distribution", "fuel_storage", "fuel_distribution",
+        "outlets_and_switches", "lighting",
+    ),
+    "structure_interiors": ("ceilings", "interior_walls", "interior_floors", "doors"),
+    "structure_exteriors": ("roof_and_gutters", "exterior_walls", "windows", "foundation"),
+    "outdoors": (
+        "trees_and_hedges", "lawn_and_garden", "walkways_and_driveways", "septic_systems", "water_features",
+        "outdoor_living_surfaces", "fencing", "gates",
+    ),
+    "fire_and_safety": ("fire_and_safety_systems",),
+    "other": ("other",),
+}
+MAINTENANCE_CATEGORIES = tuple(c for group in MAINTENANCE_CATEGORY_GROUPS.values() for c in group)
+PREDICTION_OUTCOMES = ("confirmed", "inconclusive", "refuted")
 
 _KEY_SLOT = "encrypted_dek"
 _GRANTOR_SLOT = "grantor_encrypted_dek"
@@ -155,6 +182,10 @@ def _contact_method(types: Sequence[str]) -> Field:
                _check_contact_value)
 
 
+_UNLABELLED_CONTACT_METHOD = obj({"type": one_of(CONTACT_CONTACT_TYPES), "value": STRING, "primary": BOOLEAN},
+                                 _check_contact_value)
+
+
 def _column(kind: str, required: bool = False, nullable: bool = False, create_only: bool = False) -> dict[str, Any]:
     return {"kind": kind, "required": required, "nullable": nullable, "create_only": create_only}
 
@@ -240,6 +271,28 @@ TABLES: dict[str, dict[str, Any]] = {
             "attachments": list_of(_ATTACHMENT),
         }),
         "columns": {"profile_id": _PROFILE_REF, "date": _column("date", required=True)},
+    },
+    "maintenance": {
+        "payload": obj({
+            "address": STRING,
+            "type": multi_select(MAINTENANCE_TYPES),
+            "category": one_of(MAINTENANCE_CATEGORIES),
+            "next_date": DATE,
+            "service_provider": obj({"name": STRING, "contact_methods": list_of(_UNLABELLED_CONTACT_METHOD)}),
+            "notes": STRING,
+            "attachments": list_of(_ATTACHMENT),
+        }),
+        "columns": {"date": _column("date", required=True)},
+    },
+    "predictions": {
+        "payload": obj({
+            "prediction": STRING,
+            "reasoning": STRING,
+            "confidence": STRING,
+            "outcome": one_of(PREDICTION_OUTCOMES),
+            "notes": STRING,
+        }),
+        "columns": {"profile_id": _PROFILE_REF, "resolution_date": _column("date", required=True)},
     },
     "connected_accounts": {
         "payload": obj({"profiles": list_of(STRING), "tables": multi_select(RECORD_TABLES)}),
@@ -825,6 +878,8 @@ class Client:
         self.journal = Collection(self, "journal")
         self.stays = Collection(self, "stays")
         self.expenses = Collection(self, "expenses")
+        self.maintenance = Collection(self, "maintenance")
+        self.predictions = Collection(self, "predictions")
         self.connections = ConnectedAccounts(self)
         self.inbox = Inbox(self)
 

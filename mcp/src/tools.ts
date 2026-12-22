@@ -754,6 +754,8 @@ const ABOUT: Record<RecordTable, string> = {
   journal: "Journal entries record a profile's day: conversations, meals, sleep, lessons, grades and symptoms.",
   stays: "Stays are trips and relocations.",
   expenses: "Expenses record money spent, with amounts in normal units such as 12.50.",
+  maintenance: "Maintenance records log work done on the person's properties: servicing, repairs, inspections, replacements and upgrades.",
+  predictions: "Predictions record what is expected to happen, the reasoning and confidence behind it, and how it turned out, so forecasts can improve.",
 };
 
 const WRITE_NOTES: Record<RecordTable, string> = {
@@ -762,6 +764,8 @@ const WRITE_NOTES: Record<RecordTable, string> = {
   journal: " A new entry needs a date. Entries can be changed for 14 days after they are created; version history is kept automatically.",
   stays: " A new stay needs an arrival_date.",
   expenses: " A new expense needs a date. Give amount in normal units with a currency code.",
+  maintenance: " A new record needs a date.",
+  predictions: " A new prediction needs a resolution_date. Record the outcome once it is known.",
 };
 
 export interface Tool {
