@@ -83,6 +83,7 @@ export const MAINTENANCE_CATEGORY_GROUPS = {
 export const MAINTENANCE_CATEGORIES = Object.values(MAINTENANCE_CATEGORY_GROUPS).flat() as readonly MaintenanceCategory[];
 export type MaintenanceCategory = (typeof MAINTENANCE_CATEGORY_GROUPS)[keyof typeof MAINTENANCE_CATEGORY_GROUPS][number];
 export const PREDICTION_OUTCOMES = ["confirmed", "inconclusive", "refuted"] as const;
+export type PredictionOutcome = (typeof PREDICTION_OUTCOMES)[number];
 
 // ---------------------------------------------------------------------------
 // Payload types
@@ -183,11 +184,15 @@ export interface Maintenance {
   attachments?: Attachment[];
 }
 
+/**
+ * The encrypted part of a prediction. Its outcome is the record's unencrypted
+ * `outcome` column (one of PREDICTION_OUTCOMES, or null until settled), so
+ * unsettled predictions can be listed with the filter `outcome: null`.
+ */
 export interface Prediction {
   prediction?: string;
   reasoning?: string;
   confidence?: string;
-  outcome?: (typeof PREDICTION_OUTCOMES)[number];
   notes?: string;
 }
 
@@ -260,7 +265,9 @@ const unlabelledContactMethod = object({ type: oneOf(CONTACT_CONTACT_TYPES), val
 const gift = object({ date, reason: str, gift: str });
 
 export interface ColumnSpec {
-  kind: "uuid" | "date" | "public_key";
+  kind: "uuid" | "date" | "public_key" | "enum";
+  /** The accepted values of an enum column. */
+  values?: readonly string[];
   required?: boolean;
   nullable?: boolean;
   createOnly?: boolean;
@@ -369,10 +376,13 @@ export const TABLES: Record<CollectionTable | "inbox", TableDefinition> = {
       prediction: str,
       reasoning: str,
       confidence: str,
-      outcome: oneOf(PREDICTION_OUTCOMES),
       notes: str,
     }),
-    columns: { profile_id: profileRef, resolution_date: { kind: "date", required: true } },
+    columns: {
+      profile_id: profileRef,
+      resolution_date: { kind: "date", required: true },
+      outcome: { kind: "enum", values: PREDICTION_OUTCOMES, nullable: true },
+    },
   },
   connected_accounts: {
     payload: object({ profiles: listOf(str), tables: multiSelect(RECORD_TABLES) }),
@@ -489,6 +499,11 @@ export function validateColumns(definition: TableDefinition, columns: Columns, m
     if (mode === "update" && spec.createOnly) problems.push(`${name}: cannot be changed after creation`);
     if (value === null) {
       if (!spec.nullable) problems.push(`${name}: must not be null`);
+      continue;
+    }
+    if (spec.kind === "enum") {
+      const values = spec.values ?? [];
+      if (typeof value !== "string" || !values.includes(value)) problems.push(`${name}: must be one of: ${values.join(", ")}`);
       continue;
     }
     const valid =

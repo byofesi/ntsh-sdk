@@ -43,7 +43,7 @@ import {
   type Obj,
 } from "./records.js";
 import { apiBaseUrl, KeysError, keyringPath, readKeyringState, saveRecoveryCopy } from "./store.js";
-import { CONFIG_BY_TABLE, CONFIGS, present, searchSchema, writeSchema, type TableConfig } from "./tables.js";
+import { CONFIG_BY_TABLE, CONFIGS, present, recordColumns, searchSchema, writeSchema, type TableConfig } from "./tables.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -267,7 +267,8 @@ async function findRecords(client: Client, c: TableConfig, options: FindOptions)
 
   const consider = async (batch: Rec[]) => {
     checked += batch.length;
-    if (!profileNames && c.hasProfile) profileNames = await namesFor(client, batch);
+    // Names are loaded once, for the first batch that has records of a profile.
+    if (!profileNames && c.hasProfile && batch.some((r) => typeof r.profile_id === "string")) profileNames = await namesFor(client, batch);
     for (const record of batch) {
       if (options.test && !options.test(record.payload)) continue;
       const shown = present(c, record, profileNames ?? new Map());
@@ -330,12 +331,15 @@ async function search(session: Session, c: TableConfig, args: Obj): Promise<Tool
       if ("problem" in resolved) return failed(problemsMessage([resolved.problem], "read"));
       filters.profile_id = resolved.id;
     }
-    const active = Object.entries(c.filters).filter(([name]) => args[name] !== undefined);
+    // A filter sent as null is treated as left out, like every other null parameter.
+    const active = Object.entries(c.filters).filter(([name]) => args[name] !== undefined && args[name] !== null);
+    for (const [name, f] of active) if (f.query) Object.assign(filters, f.query(args[name]));
+    const tests = active.flatMap(([name, f]) => (f.test ? [(payload: Obj) => f.test!(payload, args[name])] : []));
     const show = c.table === "expenses" && typeof args.show === "string" ? args.show : "records";
     const limit = typeof args.limit === "number" ? args.limit : DEFAULT_LIMIT;
     const result = await findRecords(client, c, {
       filters,
-      test: active.length ? (payload) => active.every(([name, f]) => f.test(payload, args[name])) : undefined,
+      test: tests.length ? (payload) => tests.every((t) => t(payload)) : undefined,
       terms: typeof args.text === "string" ? searchTerms(args.text) : [],
       limit: show === "records" ? limit : undefined,
       from: args.date_from as string | undefined,
@@ -384,9 +388,7 @@ function futureDateNotes(c: TableConfig, incoming: Obj): string[] {
 }
 
 /** Columns a record keeps outside its encrypted payload. */
-function columnNames(c: TableConfig): string[] {
-  return [...c.dateColumns, ...(c.hasProfile ? ["profile_id"] : [])];
-}
+const columnNames = recordColumns;
 
 function readable(change: Change, currency: string | undefined): Change {
   if (change.path !== "amount") return change;
@@ -957,6 +959,42 @@ const expenseValues = (kind: "categories" | "tags", title: string) =>
     kind === "categories" ? [p.category] : Array.isArray(p.tags) ? p.tags : [],
   );
 
+/** One line of text, at most max characters. */
+const oneLine = (v: unknown, max = 160) => {
+  const s = str(v).replace(/\s+/g, " ").trim();
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+};
+
+/**
+ * Every prediction without an outcome, whatever its resolution date: past,
+ * today or future. The server returns only those, so only they are read.
+ */
+const unresolvedPredictions: Resource = {
+  uri: "ntsh://predictions/unresolved",
+  name: "predictions-unresolved",
+  title: "Unresolved predictions",
+  description:
+    "Every prediction with no outcome yet, whatever its resolution date (past, today or future), earliest resolution date first, " +
+    "with profile, prediction and confidence. Those past their resolution date are marked.",
+  read: async (session) => {
+    const c = config("predictions");
+    const { found } = await findRecords(await session.client(), c, { filters: { outcome: "null" } });
+    const today = localToday();
+    const date = (f: Found) => str(f.record.resolution_date);
+    const lines = found
+      .sort((a, b) => date(a).localeCompare(date(b)) || str(a.record.created_at).localeCompare(str(b.record.created_at)))
+      .map((f) => {
+        const d = date(f);
+        const when = d < today ? `${d} (past its resolution date)` : d === today ? `${d} (today)` : d;
+        const p = f.record.payload;
+        const who = isObject(f.shown.profile) ? str(f.shown.profile.name) : "";
+        const confidence = oneLine(p.confidence, 40);
+        return `- ${[`**${when}**`, who, oneLine(p.prediction) || "(no prediction text)", confidence ? `confidence: ${confidence}` : ""].filter(Boolean).join(" · ")} · id ${f.record.id}`;
+      });
+    return `# Unresolved predictions\n\n${bullets(lines, "No unresolved predictions.")}`;
+  },
+};
+
 export const RESOURCES: Resource[] = [
   {
     uri: "ntsh://account/balance",
@@ -1017,6 +1055,7 @@ export const RESOURCES: Resource[] = [
   valuesList("journal", "symptoms", "Symptoms list", "Alphabetical list of the symptoms recorded in journal entries.", (p) =>
     Array.isArray(p.symptoms) ? p.symptoms : [],
   ),
+  unresolvedPredictions,
 ];
 
 export const RESOURCE_BY_URI = new Map(RESOURCES.map((r) => [r.uri, r]));

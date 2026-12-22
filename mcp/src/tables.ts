@@ -15,7 +15,15 @@ import {
 } from "@ntsh.fyi/sdk";
 import { fromMinorUnits, isEmpty, isObject, type Obj } from "./records.js";
 
-export type Filter = { schema: Obj; test: (payload: Obj, value: unknown) => boolean };
+/**
+ * A search filter: query adds server-side column filters, so records that do
+ * not match are never read; test checks each decrypted payload.
+ */
+export type Filter = {
+  schema: Obj;
+  query?: (value: unknown) => Record<string, string>;
+  test?: (payload: Obj, value: unknown) => boolean;
+};
 
 export interface TableConfig {
   table: RecordTable;
@@ -183,7 +191,8 @@ export const CONFIGS: TableConfig[] = [
           enum: [...PREDICTION_OUTCOMES, "none"],
           description: "Only predictions with this outcome; none for those not yet settled.",
         },
-        test: (p, v) => (v === "none" ? isEmpty(p.outcome) : p.outcome === v),
+        // The outcome is an unencrypted column, so the server does the filtering.
+        query: (v) => ({ outcome: v === "none" ? "null" : String(v) }),
       },
     },
     label: (r) => join([`resolves ${text(r.resolution_date)}`, profileName(r), clip(r.prediction), r.outcome || "not settled"]),
@@ -191,6 +200,18 @@ export const CONFIGS: TableConfig[] = [
 ];
 
 export const CONFIG_BY_TABLE = new Map(CONFIGS.map((c) => [c.table, c]));
+
+/** Columns a record keeps outside its encrypted payload, from the SDK's table definition. */
+export function recordColumns(c: TableConfig): string[] {
+  return Object.keys(TABLES[c.table].columns);
+}
+
+/** Columns holding one of a fixed set of values, such as a prediction's outcome. */
+function choiceColumns(c: TableConfig): [string, readonly string[]][] {
+  return Object.entries(TABLES[c.table].columns)
+    .filter(([, spec]) => spec.kind === "enum")
+    .map(([name, spec]): [string, readonly string[]] => [name, spec.values ?? []]);
+}
 
 // ---------------------------------------------------------------------------
 // Field descriptions, from the data model
@@ -250,7 +271,6 @@ const DESCRIPTIONS: Record<string, string> = {
   "predictions.prediction": "What is predicted.",
   "predictions.reasoning": "The working hypothesis behind the prediction.",
   "predictions.confidence": "How confident the prediction is, e.g. 70% or very likely.",
-  "predictions.outcome": "How the prediction turned out; leave out until it is settled.",
 };
 
 const COLUMN_DESCRIPTIONS: Record<string, string> = {
@@ -260,6 +280,7 @@ const COLUMN_DESCRIPTIONS: Record<string, string> = {
   "stays.departure_date": "Date of departure, YYYY-MM-DD. Leave out while the stay is ongoing.",
   "maintenance.date": "The date the maintenance was done, YYYY-MM-DD. Required for a new record.",
   "predictions.resolution_date": "The date by which the outcome must be settled, YYYY-MM-DD. Required for a new prediction.",
+  "predictions.outcome": "How the prediction turned out; leave out until it is settled.",
 };
 
 const DATE_PATTERN = "^\\d{4}-\\d{2}-\\d{2}$";
@@ -328,6 +349,9 @@ export function writeSchema(c: TableConfig): Obj {
   }
   if (c.hasProfile) properties.profile = PROFILE_PARAM;
   for (const [name, field] of Object.entries(payloadFields(c.table))) properties[name] = fieldSchema(field, name, c.table);
+  for (const [column, values] of choiceColumns(c)) {
+    properties[column] = { type: "string", enum: [...values], description: COLUMN_DESCRIPTIONS[`${c.table}.${column}`] };
+  }
   if (c.table === "expenses") {
     properties.amount = { type: ["number", "string"], description: "Amount in normal units, e.g. 12.50; negative for a refund. Needs currency." };
   }
@@ -390,6 +414,7 @@ export function present(c: TableConfig, record: Obj, profileNames: Map<string, s
     }
     out[key] = key === "amount" && typeof value === "number" ? fromMinorUnits(value, text(payload.currency) || undefined) : value;
   }
+  for (const [column] of choiceColumns(c)) out[column] = record[column] ?? null;
   out.created_at = record.created_at;
   return out;
 }

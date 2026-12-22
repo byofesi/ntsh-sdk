@@ -16,7 +16,7 @@ import {
   writeKeyringState,
   type RecoveryCopy,
 } from "./store.js";
-import { CONFIG_BY_TABLE, present } from "./tables.js";
+import { CONFIG_BY_TABLE, present, recordColumns } from "./tables.js";
 import { credits } from "./tools.js";
 
 export const CREATE_ACCOUNT_URL = "https://ntsh.fyi/create-account";
@@ -236,10 +236,11 @@ export async function status(): Promise<number> {
   return 0;
 }
 
+/** Every writable column the copy holds, so a restored record keeps them all. */
 function copyColumns(copy: RecoveryCopy): Record<string, string | null> {
   const c = CONFIG_BY_TABLE.get(copy.table)!;
   const out: Record<string, string | null> = {};
-  for (const column of [...c.dateColumns, ...(c.hasProfile ? ["profile_id"] : [])]) {
+  for (const column of recordColumns(c)) {
     const value = copy.columns[column];
     if (typeof value === "string") out[column] = value;
   }

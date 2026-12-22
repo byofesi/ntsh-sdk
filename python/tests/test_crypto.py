@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from ntsh import RECORD_TABLES, TABLES, Keyring, ValidationError, append_history, validate_columns, validate_payload
-from ntsh.collection import MAINTENANCE_CATEGORIES
+from ntsh.collection import MAINTENANCE_CATEGORIES, PREDICTION_OUTCOMES
 from ntsh.crypto import WRAPPED_DEK_BYTES, from_base64, from_hex, open_envelope, seal
 
 VECTORS = json.loads((Path(__file__).resolve().parents[2] / "test-vectors.json").read_text(encoding="utf-8"))
@@ -86,7 +86,7 @@ class ValidationTests(unittest.TestCase):
             "attachments": [{"url": "invoice.pdf", "caption": "Invoice"}],
         })
         validate_payload(TABLES["predictions"], {"prediction": "Rain on Friday", "reasoning": "Front moving in",
-                                                 "confidence": "70%", "outcome": "confirmed", "notes": ""})
+                                                 "confidence": "70%", "notes": ""})
         self.assertEqual(len(MAINTENANCE_CATEGORIES), 44)
         self.assertEqual(len(set(MAINTENANCE_CATEGORIES)), 44)
         cases = [
@@ -97,7 +97,8 @@ class ValidationTests(unittest.TestCase):
                                                                        "label": "personal"}]}},
              r"label: unknown field"),
             ("maintenance", {"date": "2026-01-01"}, r"date: unknown field"),
-            ("predictions", {"outcome": "partial"}, r"outcome: must be one of: confirmed, inconclusive, refuted"),
+            # The outcome is a column, not part of the encrypted payload.
+            ("predictions", {"outcome": "confirmed"}, r"payload\.outcome: unknown field"),
             ("predictions", {"confidence": 0.7}, r"confidence: must be a string"),
         ]
         for table, payload, message in cases:
@@ -112,6 +113,18 @@ class ValidationTests(unittest.TestCase):
             validate_columns(TABLES["maintenance"], {"profile_id": None}, "create")
         validate_columns(TABLES["maintenance"], {"date": "2026-01-01"}, "create")
         validate_columns(TABLES["predictions"], {"resolution_date": "2026-01-01", "profile_id": None}, "create")
+        created = {"resolution_date": "2026-01-01"}
+        for outcome in (*PREDICTION_OUTCOMES, None):
+            validate_columns(TABLES["predictions"], {**created, "outcome": outcome}, "create")
+            validate_columns(TABLES["predictions"], {"outcome": outcome}, "update")
+        for outcome in ("partial", "Confirmed", " confirmed", "confirmed ", "confirmed\n", "", "null", "none",
+                        1, True, ["confirmed"], {"v": "confirmed"}):
+            for columns, mode in (({**created, "outcome": outcome}, "create"), ({"outcome": outcome}, "update")):
+                with self.subTest(outcome=outcome, mode=mode):
+                    with self.assertRaises(ValidationError) as raised:
+                        validate_columns(TABLES["predictions"], columns, mode)
+                    self.assertEqual(raised.exception.problems,
+                                     ["outcome: must be one of: confirmed, inconclusive, refuted"])
         self.assertIn("predictions", RECORD_TABLES)
         validate_payload(TABLES["connected_accounts"], {"tables": ["maintenance", "predictions"]})
 

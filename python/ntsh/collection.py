@@ -186,8 +186,11 @@ _UNLABELLED_CONTACT_METHOD = obj({"type": one_of(CONTACT_CONTACT_TYPES), "value"
                                  _check_contact_value)
 
 
-def _column(kind: str, required: bool = False, nullable: bool = False, create_only: bool = False) -> dict[str, Any]:
-    return {"kind": kind, "required": required, "nullable": nullable, "create_only": create_only}
+def _column(kind: str, required: bool = False, nullable: bool = False, create_only: bool = False,
+            values: Sequence[str] = ()) -> dict[str, Any]:
+    """An unencrypted column; an "enum" column accepts only the given values."""
+    return {"kind": kind, "required": required, "nullable": nullable, "create_only": create_only,
+            "values": tuple(values)}
 
 
 _PROFILE_REF = _column("uuid", nullable=True)
@@ -289,10 +292,15 @@ TABLES: dict[str, dict[str, Any]] = {
             "prediction": STRING,
             "reasoning": STRING,
             "confidence": STRING,
-            "outcome": one_of(PREDICTION_OUTCOMES),
             "notes": STRING,
         }),
-        "columns": {"profile_id": _PROFILE_REF, "resolution_date": _column("date", required=True)},
+        # The outcome is unencrypted (one of PREDICTION_OUTCOMES, or None until
+        # settled), so unsettled predictions can be listed with outcome=None.
+        "columns": {
+            "profile_id": _PROFILE_REF,
+            "resolution_date": _column("date", required=True),
+            "outcome": _column("enum", nullable=True, values=PREDICTION_OUTCOMES),
+        },
     },
     "connected_accounts": {
         "payload": obj({"profiles": list_of(STRING), "tables": multi_select(RECORD_TABLES)}),
@@ -413,6 +421,10 @@ def validate_columns(definition: Mapping[str, Any], columns: Mapping[str, Option
         if value is None:
             if not spec["nullable"]:
                 problems.append(f"{name}: must not be null")
+            continue
+        if spec["kind"] == "enum":
+            if not isinstance(value, str) or value not in spec["values"]:
+                problems.append(f"{name}: must be one of: {', '.join(spec['values'])}")
             continue
         checks = {"uuid": lambda v: isinstance(v, str) and bool(_UUID_RE.match(v)),
                   "date": _is_date,

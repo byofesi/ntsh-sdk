@@ -56,7 +56,18 @@ test("discover, list and version checks", async () => {
     assert.ok(t.description.length > 40);
   }
   assert.equal(tools.result.ttlMs, 3_600_000);
-  assert.equal(resources.result.resources.length, 17);
+  assert.equal(resources.result.resources.length, 18);
+  const unresolved = resources.result.resources.find((r) => r.uri === "ntsh://predictions/unresolved");
+  assert.equal(unresolved?.title, "Unresolved predictions");
+  assert.equal(new Set(resources.result.resources.map((r) => r.uri)).size, 18);
+  // The outcome is a column: offered once, with its three values, beside the payload fields.
+  const byName = (name) => tools.result.tools.find((t) => t.name === name).inputSchema.properties;
+  assert.deepEqual(byName("write_prediction").outcome.enum, ["confirmed", "inconclusive", "refuted"]);
+  assert.match(byName("write_prediction").outcome.description, /settled/);
+  assert.deepEqual(byName("search_predictions").outcome.enum, ["confirmed", "inconclusive", "refuted", "none"]);
+  assert.deepEqual(Object.keys(byName("write_prediction")), [
+    "id", "updated_at", "resolution_date", "profile", "prediction", "reasoning", "confidence", "notes", "outcome", "overwrite", "remove", "clear",
+  ]);
   assert.equal(legacy.error.code, -32022);
   assert.deepEqual(legacy.error.data.supported, ["2026-07-28"]);
   assert.equal(missing.error.code, -32022);
@@ -65,11 +76,16 @@ test("discover, list and version checks", async () => {
 });
 
 test("tool calls without keys explain setup instead of failing", async () => {
-  const [search, bad, write] = await exchange([
+  const [search, bad, write, unresolved, outcome] = await exchange([
     { jsonrpc: "2.0", id: "1", method: "tools/call", params: { _meta: META, name: "search_profiles", arguments: {} } },
     { jsonrpc: "2.0", id: "2", method: "tools/call", params: { _meta: META, name: "nope", arguments: {} } },
     { jsonrpc: "2.0", id: "3", method: "tools/call", params: { _meta: META, name: "write_expense", arguments: { amount: "5", colour: "red" } } },
+    { jsonrpc: "2.0", id: "4", method: "resources/read", params: { _meta: META, uri: "ntsh://predictions/unresolved" } },
+    { jsonrpc: "2.0", id: "5", method: "tools/call", params: { _meta: META, name: "write_prediction", arguments: { resolution_date: "2027-01-01", outcome: "Confirmed" } } },
   ]);
+  assert.match(unresolved.result.contents[0].text, /npx -y @ntsh\.fyi\/mcp setup/);
+  assert.equal(outcome.result.isError, true);
+  assert.match(outcome.result.content[0].text, /outcome: must be one of: confirmed, inconclusive, refuted/);
   assert.equal(search.result.isError, true);
   assert.match(search.result.content[0].text, /npx -y @ntsh\.fyi\/mcp setup/);
   assert.equal(bad.error.code, -32602);
