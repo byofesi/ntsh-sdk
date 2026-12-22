@@ -9,9 +9,9 @@ device before it is sent; the server only ever stores ciphertext.
 | TypeScript (Node.js 20+, browsers) | [`typescript/`](typescript) | none (Web Crypto) |
 | Python 3.10+ | [`python/`](python) | [`cryptography`](https://cryptography.io) |
 
-Each SDK is two files: `crypto` (keys and envelope encryption) and
-`collection` (client, schemas, encrypted collections, connections, inbox).
-The two languages share wire formats byte-for-byte, verified against
+Each SDK has a `crypto` module (keys and envelope encryption) and a
+`collection` module (client, schemas, encrypted collections, connections,
+inbox). The SDKs share wire formats byte-for-byte, verified against
 [`test-vectors.json`](test-vectors.json).
 
 ## Quick start
