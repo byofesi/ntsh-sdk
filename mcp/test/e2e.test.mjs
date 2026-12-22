@@ -384,6 +384,7 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     assert.equal(stored.date, daysAgo(3));
     assert.deepEqual(records(await plugin.ok("search_maintenance", { category: "roof_and_gutters" })).map((r) => r.date), [daysAgo(400)]);
     assert.deepEqual(records(await plugin.ok("search_maintenance", { type: "repair", text: "elm" })).map((r) => r.date), [daysAgo(3), daysAgo(400)]);
+    assert.deepEqual(records(await plugin.ok("search_maintenance", { type: "inspection" })).map((r) => r.date), [daysAgo(3)]);
     assert.match(await plugin.ok("write_maintenance_record", { date: daysAgo(-5), address: "2 Oak Rd" }), /in the future/);
 
     const ava = ref(await plugin.ok("write_profile", { first_name: "Ava" }));
