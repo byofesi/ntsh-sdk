@@ -751,7 +751,7 @@ const CHANGES = { readOnlyHint: false, destructiveHint: true, idempotentHint: fa
 const ABOUT: Record<RecordTable, string> = {
   profiles: "Profiles are the people in the person's household, such as themselves, a partner or children.",
   contacts: "Contacts are people and organisations the person knows.",
-  journal: "Journal entries record a profile's day: conversations, meals, sleep, learning and symptoms.",
+  journal: "Journal entries record a profile's day: conversations, meals, sleep, lessons, grades and symptoms.",
   stays: "Stays are trips and relocations.",
   expenses: "Expenses record money spent, with amounts in normal units such as 12.50.",
 };
