@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ntsh"
-version = "3.0.0"
+version = "3.0.1"
 description = "Zero-knowledge client SDK for the ntsh personal AI agent memory API"
 readme = "README.md"
 license = "MIT"
