@@ -13,7 +13,7 @@ import {
   type Field,
   type RecordTable,
 } from "@ntsh.fyi/sdk";
-import { fromMinorUnits, isEmpty, isObject, type Obj } from "./records.js";
+import { fromMinorUnits, isEmpty, isObject, localToday, type Obj } from "./records.js";
 
 /**
  * A search filter: query adds server-side column filters, so records that do
@@ -49,6 +49,8 @@ const lower = (v: unknown) => text(v).toLowerCase();
 const fullName = (r: Obj) => [text(r.first_name), text(r.last_name)].filter(Boolean).join(" ");
 const join = (parts: unknown[]) => parts.map(text).filter(Boolean).join(" · ");
 const profileName = (r: Obj) => (isObject(r.profile) ? text(r.profile.name) : "");
+/** Expired resources are marked, never hidden. */
+const isExpired = (r: Obj) => text(r.expiry) !== "" && text(r.expiry) < localToday();
 const clip = (v: unknown, max = 80) => (text(v).length > max ? `${text(v).slice(0, max - 1)}…` : text(v));
 
 export const JOURNAL_PARTS = ["communications", "meals", "sleep", "learning", "grades", "symptoms", "attachments", "other"] as const;
@@ -197,6 +199,18 @@ export const CONFIGS: TableConfig[] = [
     },
     label: (r) => join([`resolves ${text(r.resolution_date)}`, profileName(r), clip(r.prediction), r.outcome || "not settled"]),
   },
+  {
+    table: "resources",
+    noun: "resource",
+    plural: "resources",
+    searchTool: "search_resources",
+    writeTool: "write_resource",
+    dateColumns: [],
+    hasProfile: false,
+    pastDates: [],
+    filters: {},
+    label: (r) => join([clip(r.description), r.expiry ? `${isExpired(r) ? "expired" : "expires"} ${text(r.expiry)}` : ""]),
+  },
 ];
 
 export const CONFIG_BY_TABLE = new Map(CONFIGS.map((c) => [c.table, c]));
@@ -271,6 +285,11 @@ const DESCRIPTIONS: Record<string, string> = {
   "predictions.prediction": "What is predicted.",
   "predictions.reasoning": "The working hypothesis behind the prediction.",
   "predictions.confidence": "How confident the prediction is, e.g. 70% or very likely.",
+  "resources.resource":
+    "Link or file path. Prefer a link: a path only works on the computer that holds the file. Only the link or path is stored, not the file. Leave out when the description says it all.",
+  "resources.description":
+    "What the resource is, in words the person would search for. For something short with no file, such as a house rule or a preferred brand, the information itself. Required for a new resource.",
+  "resources.expiry": "The date the resource expires, YYYY-MM-DD, such as the end of a school term. Expired resources are kept and marked as expired.",
 };
 
 const COLUMN_DESCRIPTIONS: Record<string, string> = {
@@ -415,6 +434,7 @@ export function present(c: TableConfig, record: Obj, profileNames: Map<string, s
     out[key] = key === "amount" && typeof value === "number" ? fromMinorUnits(value, text(payload.currency) || undefined) : value;
   }
   for (const [column] of choiceColumns(c)) out[column] = record[column] ?? null;
+  if (c.table === "resources" && isExpired(out)) out.expired = true;
   out.created_at = record.created_at;
   return out;
 }

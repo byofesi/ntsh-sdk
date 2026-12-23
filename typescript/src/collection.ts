@@ -36,7 +36,7 @@ const BACKOFF_BASE_MS = 500;
 const BACKOFF_MAX_MS = 30_000;
 const NULL_FILTER = "null";
 
-export const RECORD_TABLES = ["profiles", "contacts", "journal", "stays", "expenses", "maintenance", "predictions"] as const;
+export const RECORD_TABLES = ["profiles", "contacts", "journal", "stays", "expenses", "maintenance", "predictions", "resources"] as const;
 export type RecordTable = (typeof RECORD_TABLES)[number];
 export type CollectionTable = RecordTable | "connected_accounts";
 
@@ -196,6 +196,17 @@ export interface Prediction {
   notes?: string;
 }
 
+/**
+ * Reference material for the whole household. The description is required, so
+ * every resource can be found and short ones need no file; `resource` is a
+ * link or file path.
+ */
+export interface Resource {
+  resource?: string;
+  description: string;
+  expiry?: string;
+}
+
 export interface Permissions { profiles?: string[]; tables?: RecordTable[] }
 
 export interface InboxPayload { profile?: string; message?: string }
@@ -257,6 +268,11 @@ function checkContactValue(method: Record<string, unknown>): string | undefined 
   if (type === "phone" && !E164_RE.test(value)) return "phone numbers must be in E.164 format";
   if (type === "email" && !EMAIL_RE.test(value)) return "invalid email address";
   return undefined;
+}
+
+function checkDescribed({ description }: Record<string, unknown>): string | undefined {
+  const blank = description === undefined || description === null || (typeof description === "string" && /^[ \t\r\n]*$/.test(description));
+  return blank ? "description is required" : undefined;
 }
 
 const attachment = object({ url: str, caption: str });
@@ -384,6 +400,10 @@ export const TABLES: Record<CollectionTable | "inbox", TableDefinition> = {
       resolution_date: { kind: "date", required: true },
       outcome: { kind: "enum", values: PREDICTION_OUTCOMES, nullable: true },
     },
+  },
+  resources: {
+    payload: object({ resource: str, description: str, expiry: date }, checkDescribed),
+    columns: {},
   },
   connected_accounts: {
     payload: object({ profiles: listOf(str), tables: multiSelect(RECORD_TABLES) }),
@@ -1134,6 +1154,7 @@ export class Client {
   readonly expenses: Collection<Expense>;
   readonly maintenance: Collection<Maintenance>;
   readonly predictions: Collection<Prediction>;
+  readonly resources: Collection<Resource>;
   readonly connections: ConnectedAccounts;
   readonly inbox: Inbox;
   private currentKeyring: Keyring;
@@ -1154,6 +1175,7 @@ export class Client {
     this.expenses = new Collection<Expense>(this, "expenses");
     this.maintenance = new Collection<Maintenance>(this, "maintenance");
     this.predictions = new Collection<Prediction>(this, "predictions");
+    this.resources = new Collection<Resource>(this, "resources");
     this.connections = new ConnectedAccounts(this);
     this.inbox = new Inbox(this);
   }

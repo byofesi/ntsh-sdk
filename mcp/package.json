@@ -1,6 +1,6 @@
 {
   "name": "@ntsh.fyi/mcp",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "MCP server that lets AI apps read and write a person's NTSH records from their own computer",
   "license": "MIT",
   "homepage": "https://ntsh.fyi/docs/mcp",
@@ -32,7 +32,7 @@
     "memory"
   ],
   "dependencies": {
-    "@ntsh.fyi/sdk": "^3.0.0"
+    "@ntsh.fyi/sdk": "^3.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

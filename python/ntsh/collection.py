@@ -43,7 +43,7 @@ _BACKOFF_MAX_SECONDS = 30.0
 _NULL_FILTER = "null"
 _USER_AGENT = "ntsh-python/1.0"
 
-RECORD_TABLES = ("profiles", "contacts", "journal", "stays", "expenses", "maintenance", "predictions")
+RECORD_TABLES = ("profiles", "contacts", "journal", "stays", "expenses", "maintenance", "predictions", "resources")
 INBOX_STATUSES = ("pending", "processing", "approved", "rejected")
 RELATIONSHIPS = (
     "romantic_partner_spouse", "friend", "relative_family", "colleague", "acquaintance",
@@ -169,6 +169,14 @@ def _check_contact_value(method: dict[str, Any]) -> Optional[str]:
     if kind == "email" and not _EMAIL_RE.fullmatch(value):
         return "invalid email address"
     return None
+
+
+def _check_described(value: dict[str, Any]) -> Optional[str]:
+    """A resource needs a description, so every one can be found and short ones
+    need no file; "resource" itself is an optional link or file path."""
+    text = value.get("description")
+    blank = text is None or (isinstance(text, str) and not text.strip(" \t\r\n"))
+    return "description is required" if blank else None
 
 
 _ATTACHMENT = obj({"url": STRING, "caption": STRING})
@@ -299,6 +307,10 @@ TABLES: dict[str, dict[str, Any]] = {
             "resolution_date": _column("date", required=True),
             "outcome": _column("enum", nullable=True, values=PREDICTION_OUTCOMES),
         },
+    },
+    "resources": {
+        "payload": obj({"resource": STRING, "description": STRING, "expiry": DATE}, _check_described),
+        "columns": {},
     },
     "connected_accounts": {
         "payload": obj({"profiles": list_of(STRING), "tables": multi_select(RECORD_TABLES)}),
@@ -890,6 +902,7 @@ class Client:
         self.expenses = Collection(self, "expenses")
         self.maintenance = Collection(self, "maintenance")
         self.predictions = Collection(self, "predictions")
+        self.resources = Collection(self, "resources")
         self.connections = ConnectedAccounts(self)
         self.inbox = Inbox(self)
 

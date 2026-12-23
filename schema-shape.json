@@ -865,6 +865,24 @@
       }
     }
   },
+  "resources": {
+    "payload": {
+      "kind": "object",
+      "fields": {
+        "resource": {
+          "kind": "string"
+        },
+        "description": {
+          "kind": "string"
+        },
+        "expiry": {
+          "kind": "date"
+        }
+      },
+      "checked": true
+    },
+    "columns": {}
+  },
   "connected_accounts": {
     "payload": {
       "kind": "object",
@@ -888,7 +906,8 @@
               "stays",
               "expenses",
               "maintenance",
-              "predictions"
+              "predictions",
+              "resources"
             ]
           },
           "max_items": null,

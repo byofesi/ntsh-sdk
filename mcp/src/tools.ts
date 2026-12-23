@@ -758,6 +758,9 @@ const ABOUT: Record<RecordTable, string> = {
   expenses: "Expenses record money spent, with amounts in normal units such as 12.50.",
   maintenance: "Maintenance records log work done on the person's properties: servicing, repairs, inspections, replacements and upgrades.",
   predictions: "Predictions record what is expected to happen, the reasoning and confidence behind it, and how it turned out, so forecasts can improve.",
+  resources:
+    "Resources are reference material for the whole household: procedures, routines, timetables, checklists, templates, curriculums, instructions, manuals, rules, menus, and preferred brands, products or places. " +
+    "Each has a description and usually a link or file path. People and things that happened belong in the other records.",
 };
 
 const WRITE_NOTES: Record<RecordTable, string> = {
@@ -768,6 +771,7 @@ const WRITE_NOTES: Record<RecordTable, string> = {
   expenses: " A new expense needs a date. Give amount in normal units with a currency code.",
   maintenance: " A new record needs a date.",
   predictions: " A new prediction needs a resolution_date. Record the outcome once it is known.",
+  resources: " A new resource needs a description.",
 };
 
 export interface Tool {

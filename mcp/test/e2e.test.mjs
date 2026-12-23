@@ -522,6 +522,74 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     }
   });
 
+  await t.test("resources: a description is required, links are optional, expired ones are marked, nothing is lost", async () => {
+    const own = await newAccount(100);
+    const p = new Plugin(own.home);
+    const client = await Client.fromState(own.state, { baseUrl: URL });
+    const one = async (id) => records(await p.ok("search_resources", { id }))[0];
+    try {
+      assert.match(await p.ok("search_resources"), /No resources matched/);
+      // Refusals save nothing.
+      const before = (await client.account()).balance;
+      await p.fails("write_resource", { resource: "https://example.com/sop" }, /Nothing was saved[\s\S]*description is required/);
+      await p.fails("write_resource", { description: "  \n" }, /description is required/);
+      await p.fails("write_resource", { description: "Timetable", expiry: "31/08/2027" }, /expiry/);
+      await p.fails("write_resource", { description: "Manuals", resource: ["a.pdf", "b.pdf"] }, /resource: must be a string/);
+      await p.fails("write_resource", { description: "House rules", profile: "Mia" }, /profile/);
+      await p.fails("write_resource", { description: "Timetable", expiry_date: daysAgo(1) }, /expiry_date/);
+      await p.fails("write_resource", { description: "x".repeat(70_000) }, /too large|too long|size/i);
+      assert.equal((await client.account()).balance, before, "refusals are free");
+      assert.equal((await client.resources.list()).data.length, 0);
+
+      const plan = ref(await p.ok("write_resource", { resource: "https://example.com/plan", description: "Evacuation plan and meeting point" }));
+      const soap = ref(await p.ok("write_resource", { description: "We only buy fragrance-free detergent" }));
+      const term = ref(await p.ok("write_resource", { resource: "C:\\School\\timetable.pdf", description: "Autumn timetable", expiry: daysAgo(1) }));
+      const lasts = ref(await p.ok("write_resource", { description: "Pool gate code of conduct", expiry: daysAgo(0) }));
+
+      // Everything is listed, expired or not; only the expired one is marked.
+      const all = records(await p.ok("search_resources"));
+      assert.deepEqual(all.map((r) => r.id).sort(), [plan.id, soap.id, term.id, lasts.id].sort());
+      assert.deepEqual(all.filter((r) => "expired" in r).map((r) => [r.id, r.expired]), [[term.id, true]]);
+      assert.deepEqual(records(await p.ok("search_resources", { text: "detergent" })).map((r) => r.id), [soap.id]);
+      assert.deepEqual(records(await p.ok("search_resources", { text: "timetable" })).map((r) => r.resource), ["C:\\School\\timetable.pdf"]);
+      await p.fails("search_resources", { date_from: daysAgo(3) }, /date_from/);
+
+      // Stored values change only when named, and never from an old version.
+      await p.fails("write_resource", { id: soap.id, updated_at: soap.updated_at, description: "Any detergent" }, /overwrite/);
+      assert.equal((await one(soap.id)).description, "We only buy fragrance-free detergent");
+      const linked = ref(await p.ok("write_resource", { id: soap.id, updated_at: soap.updated_at, resource: "https://example.com/brands" }));
+      await p.fails("write_resource", { id: soap.id, updated_at: soap.updated_at, description: "Any detergent", overwrite: ["description"] });
+      await p.fails("write_resource", { id: soap.id, updated_at: linked.updated_at, clear: ["description"] }, /description is required/);
+      assert.deepEqual((await client.resources.get(soap.id)).payload, {
+        description: "We only buy fragrance-free detergent", resource: "https://example.com/brands",
+      });
+      const renewed = ref(await p.ok("write_resource", { id: term.id, updated_at: term.updated_at, expiry: daysAgo(-90), overwrite: ["expiry"] }));
+      assert.equal("expired" in (await one(term.id)), false, "a renewed resource is no longer expired");
+
+      // The server sees no description, link or expiry.
+      const raw = await fetch(`${URL}/v1/resources/${term.id}`, {
+        headers: { authorization: `Bearer ${(await Keyring.fromState(own.state)).authKeyHex}` },
+      }).then((r) => r.json());
+      assert.deepEqual(Object.keys(raw.data).sort(), ["account_id", "created_at", "id", "metadata", "payload", "updated_at"]);
+
+      // Deleting needs the latest version, and a copy can be restored.
+      await p.fails("delete_record", { table: "resources", id: term.id, updated_at: term.updated_at }, /changed after you read it/);
+      assert.match(await p.ok("delete_record", { table: "resources", id: term.id, updated_at: renewed.updated_at }), /Deleted the resource/);
+      await p.fails("search_resources", { id: term.id });
+      const listing = cli(own.home, ["recover"]);
+      const number = listing.out.split("\n").find((l) => /deleted resource .*Autumn timetable . expires [0-9-]{10}/.test(l))?.match(/^\s*(\d+)\./)?.[1];
+      assert.ok(number, listing.out);
+      const restored = cli(own.home, ["recover", number], "y\n");
+      assert.equal(restored.code, 0, restored.out);
+      const id = restored.out.match(/Saved as a new resource with id (\S+)\./)[1];
+      assert.deepEqual((await client.resources.get(id)).payload, {
+        resource: "C:\\School\\timetable.pdf", description: "Autumn timetable", expiry: daysAgo(-90),
+      });
+    } finally {
+      await p.close();
+    }
+  });
+
   await t.test("setup: keys are checked before saving; existing keys are kept unless switched", async () => {
     const fresh = mkdtempSync(join(tmpdir(), "ntsh-mcp-setup-"));
     let r = cli(fresh, ["setup"], `1\n${"ab".repeat(32)}\n\n\n`);

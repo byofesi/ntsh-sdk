@@ -48,6 +48,7 @@ test("discover, list and version checks", async () => {
     "search_expenses", "write_expense",
     "search_maintenance", "write_maintenance_record",
     "search_predictions", "write_prediction",
+    "search_resources", "write_resource",
     "get_insights",
     "delete_record",
   ]);
@@ -68,6 +69,11 @@ test("discover, list and version checks", async () => {
   assert.deepEqual(Object.keys(byName("write_prediction")), [
     "id", "updated_at", "resolution_date", "profile", "prediction", "reasoning", "confidence", "notes", "outcome", "overwrite", "remove", "clear",
   ]);
+  // A resource has no dates or profile to narrow a search by, and says what it needs.
+  assert.deepEqual(Object.keys(byName("write_resource")), ["id", "updated_at", "resource", "description", "expiry", "overwrite", "remove", "clear"]);
+  assert.deepEqual(Object.keys(byName("search_resources")), ["text", "id", "limit"]);
+  assert.match(tools.result.tools.find((t) => t.name === "write_resource").description, /needs a description/);
+  assert.ok(byName("delete_record").table.enum.includes("resources"));
   assert.equal(legacy.error.code, -32022);
   assert.deepEqual(legacy.error.data.supported, ["2026-07-28"]);
   assert.equal(missing.error.code, -32022);

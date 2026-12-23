@@ -111,5 +111,5 @@ test("maintenance and predictions: payloads, required dates and grants", () => {
   validateColumns(TABLES.maintenance, { date: "2026-01-01" }, "create");
   validateColumns(TABLES.predictions, { resolution_date: "2026-01-01", profile_id: null }, "create");
   assert.ok(RECORD_TABLES.includes("maintenance") && RECORD_TABLES.includes("predictions"));
-  validatePayload(TABLES.connected_accounts, { tables: ["maintenance", "predictions"] });
+  validatePayload(TABLES.connected_accounts, { tables: [...RECORD_TABLES] });
 });

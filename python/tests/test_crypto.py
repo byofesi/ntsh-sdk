@@ -126,7 +126,7 @@ class ValidationTests(unittest.TestCase):
                     self.assertEqual(raised.exception.problems,
                                      ["outcome: must be one of: confirmed, inconclusive, refuted"])
         self.assertIn("predictions", RECORD_TABLES)
-        validate_payload(TABLES["connected_accounts"], {"tables": ["maintenance", "predictions"]})
+        validate_payload(TABLES["connected_accounts"], {"tables": list(RECORD_TABLES)})
 
     def test_append_history_prunes_oldest(self):
         entry = {"history": [{"version": v, "timestamp": "2026-01-01T00:00:00Z", "new": "x", "old": []}
