@@ -382,7 +382,7 @@ export function writeSchema(c: TableConfig): Obj {
   };
   properties.remove = {
     type: "object",
-    additionalProperties: { type: "array" },
+    additionalProperties: { type: "array", items: { type: ["string", "object"] } },
     description:
       'List items to take out, by field, e.g. {"dossier.allergies": ["pollen"], "meals": [{"time": "12:30"}]}. An object matches the item containing all its values; each must match exactly one item. To correct an item, remove it and send the corrected one.',
   };

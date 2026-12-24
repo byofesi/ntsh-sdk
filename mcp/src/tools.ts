@@ -785,7 +785,7 @@ export const TOOLS: Tool[] = [
       name: "check_account",
       title: "Check NTSH account",
       description: "Show the person's NTSH balance, the link for adding credits, and where the keys file is on this computer.",
-      inputSchema: { type: "object", additionalProperties: false },
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
       annotations: READ_ONLY,
     },
     run: (session) => checkAccount(session),
@@ -823,12 +823,12 @@ export const TOOLS: Tool[] = [
       name: "get_insights",
       title: "Get insights",
       description:
-        "Chart-ready insights from the person's journal entries or expenses over a date range (default: the last 30 days), for one profile or everyone. " +
+        "Chart-ready insights from the person's journal or expenses over a date range (default: the last 30 days), for one profile or everyone. " +
         "Returns JSON. Each insight has its question, unit, axis titles, categories in display order, and values for the whole range (all), " +
-        "by day of week and by calendar month, and for histories by date; every value comes with entries, the number of journal entries or expenses behind it. " +
+        "by day of week and by calendar month, and for histories by date; every value comes with entries, the number of records behind it. " +
         "days gives how many of each weekday and month the range contains and how many records fall on them. Counts and totals only: no averages or medians. " +
         "Sleep that stops at or before its start time stopped the next day. Expense amounts are totals per currency in normal units; label null means no category or merchant. " +
-        "Topics: meals (times, completion), sleep (intervals, start times, durations, hours slept), learning (attitudes; with subject, that subject's attitude and aptitude history), " +
+        "Topics: meals (times, completion), sleep (intervals, start times, durations, hours slept), learning (attitudes; with subject, its attitude and aptitude history), " +
         "symptoms (most common; with symptom, its history), expenses (total, by category, by merchant; merchant totals cover the whole range only).",
       inputSchema: INSIGHTS_SCHEMA,
       annotations: READ_ONLY,

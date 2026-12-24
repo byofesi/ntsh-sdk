@@ -2,101 +2,151 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PassThrough } from "node:stream";
 import test from "node:test";
 import { parseKeysInput } from "../dist/cli.js";
-import { serve } from "../dist/protocol.js";
-import { handlers } from "../dist/server.js";
+import { VERSIONS } from "../dist/protocol.js";
+import { ALL_VERSIONS, appOn, ask, exchange } from "./versions.mjs";
 
 process.env.NTSH_HOME = mkdtempSync(join(tmpdir(), "ntsh-mcp-test-"));
-const META = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
 
-async function exchange(messages) {
-  const input = new PassThrough();
-  const output = new PassThrough();
-  let text = "";
-  output.on("data", (chunk) => (text += chunk));
-  const done = serve(handlers("0.0.0"), input, output);
-  for (const m of messages) input.write(typeof m === "string" ? `${m}\n` : `${JSON.stringify(m)}\n`);
-  input.end();
-  await done;
-  return text.trim().split("\n").map((line) => JSON.parse(line)).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+for (const version of ALL_VERSIONS) {
+  test(`${version}: lists`, async () => {
+    const [, tools, resources, templates, unknown] = await ask(version, [
+      ["tools/list"],
+      ["resources/list"],
+      ["resources/templates/list"],
+      ["prompts/list"],
+    ]);
+    const names = tools.result.tools.map((t) => t.name);
+    assert.deepEqual(names, [
+      "check_account",
+      "search_profiles", "write_profile",
+      "search_contacts", "write_contact",
+      "search_journal", "write_journal_entry",
+      "search_stays", "write_stay",
+      "search_expenses", "write_expense",
+      "search_maintenance", "write_maintenance_record",
+      "search_predictions", "write_prediction",
+      "search_resources", "write_resource",
+      "get_insights",
+      "delete_record",
+    ]);
+    assert.equal(resources.result.resources.length, 18);
+    const unresolved = resources.result.resources.find((r) => r.uri === "ntsh://predictions/unresolved");
+    assert.equal(unresolved?.title, "Unresolved predictions");
+    assert.equal(new Set(resources.result.resources.map((r) => r.uri)).size, 18);
+    assert.deepEqual(templates.result.resourceTemplates, []);
+    // The outcome is a column: offered once, with its three values, beside the payload fields.
+    const byName = (name) => tools.result.tools.find((t) => t.name === name).inputSchema.properties;
+    assert.deepEqual(byName("write_prediction").outcome.enum, ["confirmed", "inconclusive", "refuted"]);
+    assert.match(byName("write_prediction").outcome.description, /settled/);
+    assert.deepEqual(byName("search_predictions").outcome.enum, ["confirmed", "inconclusive", "refuted", "none"]);
+    assert.deepEqual(Object.keys(byName("write_prediction")), [
+      "id", "updated_at", "resolution_date", "profile", "prediction", "reasoning", "confidence", "notes", "outcome", "overwrite", "remove", "clear",
+    ]);
+    // A resource has no dates or profile to narrow a search by, and says what it needs.
+    assert.deepEqual(Object.keys(byName("write_resource")), ["id", "updated_at", "resource", "description", "expiry", "overwrite", "remove", "clear"]);
+    assert.deepEqual(Object.keys(byName("search_resources")), ["text", "id", "limit"]);
+    assert.match(tools.result.tools.find((t) => t.name === "write_resource").description, /needs a description/);
+    assert.ok(byName("delete_record").table.enum.includes("resources"));
+    assert.equal(unknown.error.code, -32601);
+  });
+
+  test(`${version}: tool calls without keys explain setup instead of failing`, async () => {
+    const [, search, bad, write, unresolved, outcome] = await ask(version, [
+      ["tools/call", { name: "search_profiles", arguments: {} }],
+      ["tools/call", { name: "nope", arguments: {} }],
+      ["tools/call", { name: "write_expense", arguments: { amount: "5", colour: "red" } }],
+      ["resources/read", { uri: "ntsh://predictions/unresolved" }],
+      ["tools/call", { name: "write_prediction", arguments: { resolution_date: "2027-01-01", outcome: "Confirmed" } }],
+    ]);
+    assert.match(unresolved.result.contents[0].text, /npx -y @ntsh\.fyi\/mcp setup/);
+    assert.equal(outcome.result.isError, true);
+    assert.match(outcome.result.content[0].text, /outcome: must be one of: confirmed, inconclusive, refuted/);
+    assert.equal(search.result.isError, true);
+    assert.match(search.result.content[0].text, /npx -y @ntsh\.fyi\/mcp setup/);
+    assert.equal(bad.error.code, -32602);
+    assert.equal(write.result.isError, true);
+    assert.match(write.result.content[0].text, /colour: is not a parameter/);
+  });
+
+  test(`${version}: a cancelled request is not answered, the others are`, async () => {
+    const app = appOn(version);
+    let finish;
+    const slow = new Promise((resolve) => (finish = resolve));
+    const finished = [];
+    const using = {
+      "server/discover": async () => ({}),
+      "tools/call": async ({ name }) => {
+        await slow;
+        finished.push(name);
+        if (name === "broken") throw new Error("broken");
+        return { name };
+      },
+    };
+    const call = (id, name) => ({ jsonrpc: "2.0", id, method: "tools/call", params: app.params({ name }) });
+    const cancel = (requestId) => ({ jsonrpc: "2.0", method: "notifications/cancelled", params: app.params({ requestId }) });
+    setTimeout(finish, 50);
+    const answers = await exchange([...app.opening, call(1, "kept"), call("1", "cancelled"), call(2, "broken"), cancel("1"), cancel(2), cancel(99), cancel()], using);
+    assert.deepEqual(Object.keys(answers).sort(), ["1", "open"]);
+    assert.equal(answers[1].result.name, "kept");
+    // Work that had started is completed, so a save is never left half done.
+    assert.deepEqual(finished.sort(), ["broken", "cancelled", "kept"]);
+  });
 }
 
-test("discover, list and version checks", async () => {
-  const [discover, tools, resources, legacy, missing, unknown, parse] = await exchange([
-    { jsonrpc: "2.0", id: "1", method: "server/discover", params: { _meta: META } },
-    { jsonrpc: "2.0", id: "2", method: "tools/list", params: { _meta: META } },
-    { jsonrpc: "2.0", id: "3", method: "resources/list", params: { _meta: META } },
-    { jsonrpc: "2.0", id: "4", method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {} } },
-    { jsonrpc: "2.0", id: "5", method: "tools/list", params: {} },
-    { jsonrpc: "2.0", id: "6", method: "prompts/list", params: { _meta: META } },
-    "{not json",
-    { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: "9" } },
-  ]);
+test("the newest version: what the server is, and which versions it names", async () => {
+  const [discover, tools] = await ask(VERSIONS[0], [["tools/list"]]);
   assert.equal(discover.result.resultType, "complete");
-  assert.deepEqual(discover.result.supportedVersions, ["2026-07-28"]);
+  assert.deepEqual(discover.result.supportedVersions, VERSIONS);
   assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].name, "ntsh");
   assert.ok(discover.result.instructions.includes("updated_at"));
-  const names = tools.result.tools.map((t) => t.name);
-  assert.deepEqual(names, [
-    "check_account",
-    "search_profiles", "write_profile",
-    "search_contacts", "write_contact",
-    "search_journal", "write_journal_entry",
-    "search_stays", "write_stay",
-    "search_expenses", "write_expense",
-    "search_maintenance", "write_maintenance_record",
-    "search_predictions", "write_prediction",
-    "search_resources", "write_resource",
-    "get_insights",
-    "delete_record",
-  ]);
-  for (const t of tools.result.tools) {
-    assert.equal(t.inputSchema.type, "object");
-    assert.ok(t.description.length > 40);
-  }
   assert.equal(tools.result.ttlMs, 3_600_000);
-  assert.equal(resources.result.resources.length, 18);
-  const unresolved = resources.result.resources.find((r) => r.uri === "ntsh://predictions/unresolved");
-  assert.equal(unresolved?.title, "Unresolved predictions");
-  assert.equal(new Set(resources.result.resources.map((r) => r.uri)).size, 18);
-  // The outcome is a column: offered once, with its three values, beside the payload fields.
-  const byName = (name) => tools.result.tools.find((t) => t.name === name).inputSchema.properties;
-  assert.deepEqual(byName("write_prediction").outcome.enum, ["confirmed", "inconclusive", "refuted"]);
-  assert.match(byName("write_prediction").outcome.description, /settled/);
-  assert.deepEqual(byName("search_predictions").outcome.enum, ["confirmed", "inconclusive", "refuted", "none"]);
-  assert.deepEqual(Object.keys(byName("write_prediction")), [
-    "id", "updated_at", "resolution_date", "profile", "prediction", "reasoning", "confidence", "notes", "outcome", "overwrite", "remove", "clear",
-  ]);
-  // A resource has no dates or profile to narrow a search by, and says what it needs.
-  assert.deepEqual(Object.keys(byName("write_resource")), ["id", "updated_at", "resource", "description", "expiry", "overwrite", "remove", "clear"]);
-  assert.deepEqual(Object.keys(byName("search_resources")), ["text", "id", "limit"]);
-  assert.match(tools.result.tools.find((t) => t.name === "write_resource").description, /needs a description/);
-  assert.ok(byName("delete_record").table.enum.includes("resources"));
-  assert.equal(legacy.error.code, -32022);
-  assert.deepEqual(legacy.error.data.supported, ["2026-07-28"]);
-  assert.equal(missing.error.code, -32022);
-  assert.equal(unknown.error.code, -32601);
-  assert.equal(parse.error.code, -32700);
+  const missing = await ask(VERSIONS[0], [["resources/read", { uri: "ntsh://nope" }]]);
+  assert.equal(missing[1].error.code, -32602);
 });
 
-test("tool calls without keys explain setup instead of failing", async () => {
-  const [search, bad, write, unresolved, outcome] = await exchange([
-    { jsonrpc: "2.0", id: "1", method: "tools/call", params: { _meta: META, name: "search_profiles", arguments: {} } },
-    { jsonrpc: "2.0", id: "2", method: "tools/call", params: { _meta: META, name: "nope", arguments: {} } },
-    { jsonrpc: "2.0", id: "3", method: "tools/call", params: { _meta: META, name: "write_expense", arguments: { amount: "5", colour: "red" } } },
-    { jsonrpc: "2.0", id: "4", method: "resources/read", params: { _meta: META, uri: "ntsh://predictions/unresolved" } },
-    { jsonrpc: "2.0", id: "5", method: "tools/call", params: { _meta: META, name: "write_prediction", arguments: { resolution_date: "2027-01-01", outcome: "Confirmed" } } },
+test("requests that name no supported version, or make no sense, are refused", async () => {
+  const meta = (version) => ({ _meta: { "io.modelcontextprotocol/protocolVersion": version } });
+  const answers = await exchange([
+    { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+    { jsonrpc: "2.0", id: 2, method: "tools/list", params: meta("2099-01-01") },
+    { jsonrpc: "2.0", id: 3, method: "tools/list", params: meta(7) },
+    "{not json",
+    "",
+    { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: "9" } },
+    { jsonrpc: "2.0", method: "notifications/cancelled" },
   ]);
-  assert.match(unresolved.result.contents[0].text, /npx -y @ntsh\.fyi\/mcp setup/);
-  assert.equal(outcome.result.isError, true);
-  assert.match(outcome.result.content[0].text, /outcome: must be one of: confirmed, inconclusive, refuted/);
-  assert.equal(search.result.isError, true);
-  assert.match(search.result.content[0].text, /npx -y @ntsh\.fyi\/mcp setup/);
-  assert.equal(bad.error.code, -32602);
-  assert.equal(write.result.isError, true);
-  assert.match(write.result.content[0].text, /colour: is not a parameter/);
+  assert.equal(answers[1].error.code, -32602);
+  assert.ok(answers[1].error.message.includes(VERSIONS[0]));
+  assert.deepEqual(answers[2].error, { code: -32022, message: "Unsupported protocol version", data: { supported: VERSIONS, requested: "2099-01-01" } });
+  assert.equal(answers[3].error.code, -32602);
+  assert.equal(answers.null.error.code, -32700);
+  assert.equal(Object.keys(answers).length, 4);
+});
+
+test("tool definitions keep to what the strictest AI apps accept", async () => {
+  const [, { result }] = await ask(VERSIONS[0], [["tools/list"]]);
+  function check(schema, path) {
+    const types = [schema.type].flat();
+    assert.ok(types.every((t) => typeof t === "string"), `${path}: needs a type`);
+    assert.equal(types.includes("null"), false, `${path}: null`);
+    // VS Code refuses a tool that has a list without items anywhere.
+    if (types.includes("array")) assert.ok(schema.items, `${path}: needs items`);
+    if (schema.pattern) new RegExp(schema.pattern, "u");
+    for (const key of schema.required ?? []) assert.ok(schema.properties?.[key], `${path}: requires ${key}`);
+    for (const key of ["$ref", "$defs", "anyOf", "oneOf", "allOf", "not"]) assert.equal(key in schema, false, `${path}: ${key}`);
+    for (const [key, value] of Object.entries(schema.properties ?? {})) check(value, `${path}.${key}`);
+    if (schema.items) check(schema.items, `${path}[]`);
+    if (typeof schema.additionalProperties === "object") check(schema.additionalProperties, `${path}.*`);
+  }
+  for (const t of result.tools) {
+    assert.match(t.name, /^[a-z_]{1,40}$/);
+    assert.ok(t.description.length > 40 && t.description.length <= 1024, `${t.name}: ${t.description.length} characters`);
+    assert.equal(t.inputSchema.type, "object");
+    assert.ok(t.inputSchema.properties, `${t.name}: needs properties`);
+    check(t.inputSchema, t.name);
+  }
 });
 
 test("keys can be pasted as JSON or a bare root key", () => {

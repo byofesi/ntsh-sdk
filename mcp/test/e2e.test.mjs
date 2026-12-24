@@ -1,5 +1,6 @@
 // End-to-end checks against a test server. Runs only when NTSH_E2E_URL and
-// NTSH_E2E_WEBHOOK_SECRET are set; never point it at the live service.
+// NTSH_E2E_WEBHOOK_SECRET are set; never point it at the live service. Speaks
+// the newest MCP version unless NTSH_E2E_MCP_VERSION names another.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
@@ -12,11 +13,12 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { Client, Keyring } from "@ntsh.fyi/sdk";
 import { listRecoveryCopies, openRecoveryCopy } from "../dist/store.js";
+import { ALL_VERSIONS, appOn } from "./versions.mjs";
 
 const URL = process.env.NTSH_E2E_URL;
 const SECRET = process.env.NTSH_E2E_WEBHOOK_SECRET;
 const MAIN = fileURLToPath(new globalThis.URL("../dist/main.js", import.meta.url));
-const META = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+const APP = appOn(process.env.NTSH_E2E_MCP_VERSION ?? ALL_VERSIONS[0]);
 
 const hex = () => randomUUID().replaceAll("-", "");
 
@@ -59,6 +61,7 @@ class Plugin {
     });
     this.pending = new Map();
     this.next = 1;
+    for (const message of APP.opening) this.child.stdin.write(`${JSON.stringify(message)}\n`);
     let buffer = "";
     this.child.stdout.setEncoding("utf8").on("data", (chunk) => {
       buffer += chunk;
@@ -76,7 +79,7 @@ class Plugin {
     const id = String(this.next++);
     return new Promise((resolve) => {
       this.pending.set(id, resolve);
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params: { ...params, _meta: META } })}\n`);
+      this.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params: APP.params(params) })}\n`);
     });
   }
 

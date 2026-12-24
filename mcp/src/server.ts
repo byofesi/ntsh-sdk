@@ -1,6 +1,7 @@
 /** MCP request handlers. */
 
-import { INVALID_PARAMS, PROTOCOL_VERSION, RpcError, type Handler } from "./protocol.js";
+import { VERSIONS } from "./protocol.js";
+import { INVALID_PARAMS, ResourceNotFound, RpcError, SERVER_INFO_META, type Handler } from "./rpc.js";
 import { readResource, RESOURCE_BY_URI, RESOURCES, Session, TOOL_BY_NAME, TOOLS } from "./tools.js";
 
 const HOUR_MS = 3_600_000;
@@ -16,10 +17,10 @@ export const INSTRUCTIONS = [
 export function handlers(version: string, session = new Session()): Record<string, Handler> {
   return {
     "server/discover": async () => ({
-      supportedVersions: [PROTOCOL_VERSION],
+      supportedVersions: VERSIONS,
       capabilities: { tools: {}, resources: {} },
       instructions: INSTRUCTIONS,
-      _meta: { "io.modelcontextprotocol/serverInfo": { name: "ntsh", title: "NTSH", version } },
+      _meta: { [SERVER_INFO_META]: { name: "ntsh", title: "NTSH", version } },
       ttlMs: HOUR_MS,
       cacheScope: "public",
     }),
@@ -39,7 +40,7 @@ export function handlers(version: string, session = new Session()): Record<strin
     "resources/templates/list": async () => ({ resourceTemplates: [], ttlMs: HOUR_MS, cacheScope: "public" }),
     "resources/read": async (params) => {
       const resource = typeof params.uri === "string" ? RESOURCE_BY_URI.get(params.uri) : undefined;
-      if (!resource) throw new RpcError(INVALID_PARAMS, "Resource not found", { uri: params.uri });
+      if (!resource) throw new ResourceNotFound(params.uri);
       return {
         contents: [{ uri: resource.uri, mimeType: "text/markdown", text: await readResource(resource, session) }],
         ttlMs: 0,

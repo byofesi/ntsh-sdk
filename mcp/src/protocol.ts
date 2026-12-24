@@ -1,43 +1,46 @@
 /**
- * Model Context Protocol over stdio, revision 2026-07-28: newline-delimited
- * JSON-RPC 2.0 where every request names its protocol version in `_meta`.
+ * Model Context Protocol over stdio: newline-delimited JSON-RPC 2.0 where every
+ * request names its protocol version in `_meta`. Apps on versions from before
+ * that open with a handshake instead; handshake.ts serves those.
+ *
+ * To support a new version, add it to VERSIONS and have the handlers answer in
+ * its form. Where an older version differs, convert the answer for that version.
  */
 
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
+import { handshakeSession } from "./handshake.js";
+import {
+  INTERNAL_ERROR,
+  INVALID_PARAMS,
+  INVALID_REQUEST,
+  METHOD_NOT_FOUND,
+  PARSE_ERROR,
+  RpcError,
+  isObject,
+  type Call,
+  type Handler,
+  type Params,
+} from "./rpc.js";
 
-export const PROTOCOL_VERSION = "2026-07-28";
+/** Newest first. */
+export const VERSIONS = ["2026-07-28"];
 export const VERSION_META = "io.modelcontextprotocol/protocolVersion";
-
-export const PARSE_ERROR = -32700;
-export const INVALID_REQUEST = -32600;
-export const METHOD_NOT_FOUND = -32601;
-export const INVALID_PARAMS = -32602;
-export const INTERNAL_ERROR = -32603;
 export const UNSUPPORTED_PROTOCOL_VERSION = -32022;
 
-/** A JSON-RPC error to return to the client. */
-export class RpcError extends Error {
-  constructor(readonly code: number, message: string, readonly data?: unknown) {
-    super(message);
-  }
+/** The version a request names, if any. */
+function namedVersion(params: Params): unknown {
+  return isObject(params._meta) ? params._meta[VERSION_META] : undefined;
 }
 
-export type Params = Record<string, unknown>;
-export type Handler = (params: Params) => Promise<Record<string, unknown>>;
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** Rejects requests that do not carry a supported protocol version. */
+/** Rejects requests that do not name a supported protocol version. */
 function checkVersion(params: Params): void {
-  const requested = isObject(params._meta) ? params._meta[VERSION_META] : undefined;
-  if (requested !== PROTOCOL_VERSION) {
-    throw new RpcError(UNSUPPORTED_PROTOCOL_VERSION, "Unsupported protocol version", {
-      supported: [PROTOCOL_VERSION],
-      requested: typeof requested === "string" ? requested : "",
-    });
+  const requested = namedVersion(params);
+  if (typeof requested !== "string") {
+    throw new RpcError(INVALID_PARAMS, `Each request must name its protocol version in _meta["${VERSION_META}"]. Supported: ${VERSIONS.join(", ")}`);
+  }
+  if (!VERSIONS.includes(requested)) {
+    throw new RpcError(UNSUPPORTED_PROTOCOL_VERSION, "Unsupported protocol version", { supported: VERSIONS, requested });
   }
 }
 
@@ -52,6 +55,21 @@ export function serve(
 ): Promise<void> {
   const write = (message: Record<string, unknown>) => output.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
   const inFlight = new Set<Promise<void>>();
+  /** Requests the app still wants answered. */
+  const awaited = new Set<unknown>();
+
+  const call: Call = async (method, params) => {
+    const handler = Object.hasOwn(handlers, method) ? handlers[method] : undefined;
+    if (!handler) throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`);
+    return handler(params);
+  };
+  const current: Call = async (method, params) => {
+    checkVersion(params);
+    return { resultType: "complete", ...(await call(method, params)) };
+  };
+  const older = handshakeSession(call);
+  const answer: Call = (method, params) =>
+    (namedVersion(params) === undefined ? older(method, params) : undefined) ?? current(method, params);
 
   async function handle(line: string): Promise<void> {
     let message: unknown;
@@ -66,22 +84,27 @@ export function serve(
       return;
     }
     const { id, method } = message;
+    const params = isObject(message.params) ? message.params : {};
     // Notifications and responses need no reply.
-    if (typeof method !== "string" || id === undefined) return;
+    if (typeof method !== "string" || id === undefined) {
+      if (method === "notifications/cancelled") awaited.delete(params.requestId);
+      return;
+    }
     if (typeof id !== "string" && typeof id !== "number") {
       write({ id: null, error: { code: INVALID_REQUEST, message: "Invalid Request" } });
       return;
     }
+    awaited.add(id);
+    // A cancelled request still finishes, but some apps take an answer to it as a fault.
+    const reply = (outcome: Record<string, unknown>) => {
+      if (awaited.delete(id)) write({ id, ...outcome });
+    };
     try {
-      const params = isObject(message.params) ? message.params : {};
-      checkVersion(params);
-      const handler = Object.hasOwn(handlers, method) ? handlers[method] : undefined;
-      if (!handler) throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`);
-      write({ id, result: { resultType: "complete", ...(await handler(params)) } });
+      reply({ result: await answer(method, params) });
     } catch (err) {
       const error = err instanceof RpcError ? err : new RpcError(INTERNAL_ERROR, "Internal error");
       if (!(err instanceof RpcError)) process.stderr.write(`ntsh-mcp: ${err instanceof Error ? err.stack : String(err)}\n`);
-      write({ id, error: { code: error.code, message: error.message, ...(error.data === undefined ? {} : { data: error.data }) } });
+      reply({ error: { code: error.code, message: error.message, ...(error.data === undefined ? {} : { data: error.data }) } });
     }
   }
 
