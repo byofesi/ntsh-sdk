@@ -107,6 +107,11 @@ input must produce. After changing a table, rewrite the shape from the
 TypeScript SDK with `NTSH_WRITE_SCHEMA_SHAPE=1 npm test` in `typescript/`,
 then make the Python SDK match it.
 
+[`claude-plugin/`](claude-plugin) is the MCP server packaged for Claude's plugin
+directory, which follows this folder on `main`. For every release of the MCP
+server, change its version and run `npm run claude-plugin` in `mcp/`; its tests
+fail until you do.
+
 ## License
 
 [MIT](LICENSE)
