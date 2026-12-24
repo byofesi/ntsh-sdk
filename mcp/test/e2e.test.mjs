@@ -824,7 +824,7 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !["host", "connection", "content-length", "transfer-encoding"].includes(k)));
       const upstream = await fetch(URL + req.url, { method: req.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined });
       const body = Buffer.from(await upstream.arrayBuffer());
-      if (dropNextUpdate && req.method === "PATCH") {
+      if (dropNextUpdate && req.method === "PATCH" && upstream.ok) { // saved, not told to try again later
         dropNextUpdate = false;
         req.socket.destroy();
         return;
