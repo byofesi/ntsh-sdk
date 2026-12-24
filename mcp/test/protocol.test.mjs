@@ -60,11 +60,11 @@ for (const version of ALL_VERSIONS) {
       ["resources/read", { uri: "ntsh://predictions/unresolved" }],
       ["tools/call", { name: "write_prediction", arguments: { resolution_date: "2027-01-01", outcome: "Confirmed" } }],
     ]);
-    assert.match(unresolved.result.contents[0].text, /npx -y @ntsh\.fyi\/mcp setup/);
+    assert.match(unresolved.result.contents[0].text, /npx(\.cmd)? -y "@ntsh\.fyi\/mcp" setup/);
     assert.equal(outcome.result.isError, true);
     assert.match(outcome.result.content[0].text, /outcome: must be one of: confirmed, inconclusive, refuted/);
     assert.equal(search.result.isError, true);
-    assert.match(search.result.content[0].text, /npx -y @ntsh\.fyi\/mcp setup/);
+    assert.match(search.result.content[0].text, /npx(\.cmd)? -y "@ntsh\.fyi\/mcp" setup/);
     assert.equal(bad.error.code, -32602);
     assert.equal(write.result.isError, true);
     assert.match(write.result.content[0].text, /colour: is not a parameter/);

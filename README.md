@@ -91,7 +91,7 @@ exponential backoff and jitter, honouring `Retry-After`.
 ## Using with MCP
 
 The NTSH MCP server in [`mcp/`](mcp) connects AI apps to your records:
-`npx -y @ntsh.fyi/mcp setup`. See https://ntsh.fyi/docs/mcp.
+`npx -y "@ntsh.fyi/mcp" setup`. See https://ntsh.fyi/docs/mcp.
 
 ## Development
 

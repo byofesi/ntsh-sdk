@@ -3,6 +3,7 @@
 
 import { createRequire } from "node:module";
 import { DOCS_URL, recover, setup, status } from "./cli.js";
+import { COMMAND } from "./errors.js";
 import { serve } from "./protocol.js";
 import { handlers } from "./server.js";
 
@@ -10,9 +11,9 @@ const { version } = createRequire(import.meta.url)("../package.json") as { versi
 
 const HELP = `ntsh-mcp ${version}: NTSH for AI apps
 
-  npx -y @ntsh.fyi/mcp setup              connect this computer to your NTSH account
-  npx -y @ntsh.fyi/mcp status             show the account and balance this computer uses
-  npx -y @ntsh.fyi/mcp recover [number]   list or restore records the plug-in changed or deleted
+  ${COMMAND} setup              connect this computer to your NTSH account
+  ${COMMAND} status             show the account and balance this computer uses
+  ${COMMAND} recover [number]   list or restore records the plug-in changed or deleted
 
 AI apps start the server themselves. How to add it to yours: ${DOCS_URL}`;
 

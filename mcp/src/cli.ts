@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { ApiError, Client, ValidationError, type Account, type KeyringState, type RecordTable } from "@ntsh.fyi/sdk";
-import { SETUP_COMMAND } from "./errors.js";
+import { COMMAND, SETUP_COMMAND } from "./errors.js";
 import {
   apiBaseUrl,
   KeysError,
@@ -273,7 +273,7 @@ export async function recover(args: string[], prompter = new Prompter()): Promis
       say(`  ${i + 1}. ${when} · ${copy.reason} ${c.noun} · ${shown ? c.label(shown) : "(cannot be opened with these keys)"}`);
     }
     say();
-    say("To see one and restore it, run: npx -y @ntsh.fyi/mcp recover <number>");
+    say(`To see one and restore it, run: ${COMMAND} recover <number>`);
     return 0;
   }
 

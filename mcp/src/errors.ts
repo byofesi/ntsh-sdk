@@ -5,7 +5,12 @@
 
 import { ApiError, ValidationError } from "@ntsh.fyi/sdk";
 
-export const SETUP_COMMAND = "npx -y @ntsh.fyi/mcp setup";
+/**
+ * How the person runs this plug-in in a terminal. PowerShell blocks plain npx
+ * by default, and takes an unquoted @ntsh.fyi for syntax of its own.
+ */
+export const COMMAND = `${process.platform === "win32" ? "npx.cmd" : "npx"} -y "@ntsh.fyi/mcp"`;
+export const SETUP_COMMAND = `${COMMAND} setup`;
 
 /** A failure whose message is ready to show the model. */
 export class ToolFailure extends Error {}
