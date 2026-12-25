@@ -757,7 +757,9 @@ const ABOUT: Record<RecordTable, string> = {
   stays: "Stays are trips and relocations.",
   expenses: "Expenses record money spent, with amounts in normal units such as 12.50.",
   maintenance: "Maintenance records log work done on the person's properties: servicing, repairs, inspections, replacements and upgrades.",
-  predictions: "Predictions record what is expected to happen, the reasoning and confidence behind it, and how it turned out, so forecasts can improve.",
+  forecasts:
+    "Forecasts enable agents to make and track predictions to improve forecasting models. " +
+    "Examples: when critical home supplies and groceries will run out, or how someone's behaviour is likely to change.",
   resources:
     "Resources are reference material for the whole household: procedures, routines, timetables, checklists, templates, curriculums, instructions, manuals, rules, menus, and preferred brands, products or places. " +
     "Each has a description and usually a link or file path. People and things that happened belong in the other records.",
@@ -770,7 +772,7 @@ const WRITE_NOTES: Record<RecordTable, string> = {
   stays: " A new stay needs an arrival_date.",
   expenses: " A new expense needs a date. Give amount in normal units with a currency code.",
   maintenance: " A new record needs a date.",
-  predictions: " A new prediction needs a resolution_date. Record the outcome once it is known.",
+  forecasts: " A new forecast needs a resolution_date. Record the outcome once it is known.",
   resources: " A new resource needs a description.",
 };
 
@@ -970,18 +972,18 @@ const oneLine = (v: unknown, max = 160) => {
 };
 
 /**
- * Every prediction without an outcome, whatever its resolution date: past,
+ * Every forecast without an outcome, whatever its resolution date: past,
  * today or future. The server returns only those, so only they are read.
  */
-const unresolvedPredictions: Resource = {
-  uri: "ntsh://predictions/unresolved",
-  name: "predictions-unresolved",
-  title: "Unresolved predictions",
+const unresolvedForecasts: Resource = {
+  uri: "ntsh://forecasts/unresolved",
+  name: "forecasts-unresolved",
+  title: "Unresolved forecasts",
   description:
-    "Every prediction with no outcome yet, whatever its resolution date (past, today or future), earliest resolution date first, " +
+    "Every forecast with no outcome yet, whatever its resolution date (past, today or future), earliest resolution date first, " +
     "with profile, prediction and confidence. Those past their resolution date are marked.",
   read: async (session) => {
-    const c = config("predictions");
+    const c = config("forecasts");
     const { found } = await findRecords(await session.client(), c, { filters: { outcome: "null" } });
     const today = localToday();
     const date = (f: Found) => str(f.record.resolution_date);
@@ -995,7 +997,7 @@ const unresolvedPredictions: Resource = {
         const confidence = oneLine(p.confidence, 40);
         return `- ${[`**${when}**`, who, oneLine(p.prediction) || "(no prediction text)", confidence ? `confidence: ${confidence}` : ""].filter(Boolean).join(" · ")} · id ${f.record.id}`;
       });
-    return `# Unresolved predictions\n\n${bullets(lines, "No unresolved predictions.")}`;
+    return `# Unresolved forecasts\n\n${bullets(lines, "No unresolved forecasts.")}`;
   },
 };
 
@@ -1059,7 +1061,7 @@ export const RESOURCES: Resource[] = [
   valuesList("journal", "symptoms", "Symptoms list", "Alphabetical list of the symptoms recorded in journal entries.", (p) =>
     Array.isArray(p.symptoms) ? p.symptoms : [],
   ),
-  unresolvedPredictions,
+  unresolvedForecasts,
 ];
 
 export const RESOURCE_BY_URI = new Map(RESOURCES.map((r) => [r.uri, r]));

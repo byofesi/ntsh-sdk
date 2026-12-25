@@ -67,7 +67,7 @@ test("learning holds lessons, each with one attitude; grades sit beside learning
   fails({ learning: { grades: [grade] } }, /learning\.grades: unknown field/);
 });
 
-test("maintenance and predictions: payloads, required dates and grants", () => {
+test("maintenance and forecasts: payloads, required dates and grants", () => {
   validatePayload(TABLES.maintenance, {
     address: "1 Elm St",
     type: ["servicing", "repair"],
@@ -77,7 +77,7 @@ test("maintenance and predictions: payloads, required dates and grants", () => {
     notes: "Flushed the tank",
     attachments: [{ url: "invoice.pdf", caption: "Invoice" }],
   });
-  validatePayload(TABLES.predictions, { prediction: "Rain on Friday", reasoning: "Front moving in", confidence: "70%", notes: "" });
+  validatePayload(TABLES.forecasts, { prediction: "Rain on Friday", reasoning: "Front moving in", confidence: "70%", notes: "" });
   assert.equal(MAINTENANCE_CATEGORIES.length, 44);
   assert.equal(new Set(MAINTENANCE_CATEGORIES).size, 44);
   const fails = (table, payload, message) => assert.throws(() => validatePayload(TABLES[table], payload), message);
@@ -88,28 +88,28 @@ test("maintenance and predictions: payloads, required dates and grants", () => {
   fails("maintenance", { service_provider: { contact_methods: [{ type: "email", value: "a@b.co", label: "personal" }] } }, /label: unknown field/);
   fails("maintenance", { date: "2026-01-01" }, /date: unknown field/);
   // The outcome is a column, not part of the encrypted payload.
-  fails("predictions", { outcome: "confirmed" }, /payload\.outcome: unknown field/);
-  fails("predictions", { confidence: 0.7 }, /confidence: must be a string/);
-  fails("predictions", { resolution_date: "2026-01-01" }, /resolution_date: unknown field/);
+  fails("forecasts", { outcome: "confirmed" }, /payload\.outcome: unknown field/);
+  fails("forecasts", { confidence: 0.7 }, /confidence: must be a string/);
+  fails("forecasts", { resolution_date: "2026-01-01" }, /resolution_date: unknown field/);
   const created = { resolution_date: "2026-01-01" };
   for (const outcome of PREDICTION_OUTCOMES) {
-    validateColumns(TABLES.predictions, { ...created, outcome }, "create");
-    validateColumns(TABLES.predictions, { outcome }, "update");
+    validateColumns(TABLES.forecasts, { ...created, outcome }, "create");
+    validateColumns(TABLES.forecasts, { outcome }, "update");
   }
-  validateColumns(TABLES.predictions, { ...created, outcome: null }, "create");
-  validateColumns(TABLES.predictions, { outcome: null }, "update");
+  validateColumns(TABLES.forecasts, { ...created, outcome: null }, "create");
+  validateColumns(TABLES.forecasts, { outcome: null }, "update");
   for (const outcome of ["partial", "Confirmed", " confirmed", "confirmed ", "", "null", "none", 1, true, ["confirmed"], { v: "confirmed" }]) {
     for (const [columns, mode] of [[{ ...created, outcome }, "create"], [{ outcome }, "update"]]) {
-      assert.throws(() => validateColumns(TABLES.predictions, columns, mode),
+      assert.throws(() => validateColumns(TABLES.forecasts, columns, mode),
         (err) => err instanceof ValidationError && err.problems.join() === "outcome: must be one of: confirmed, inconclusive, refuted",
         `outcome ${JSON.stringify(outcome)} (${mode})`);
     }
   }
   assert.throws(() => validateColumns(TABLES.maintenance, {}, "create"), /date/);
-  assert.throws(() => validateColumns(TABLES.predictions, { profile_id: null }, "create"), /resolution_date/);
+  assert.throws(() => validateColumns(TABLES.forecasts, { profile_id: null }, "create"), /resolution_date/);
   assert.throws(() => validateColumns(TABLES.maintenance, { profile_id: null }, "create"), /profile_id/);
   validateColumns(TABLES.maintenance, { date: "2026-01-01" }, "create");
-  validateColumns(TABLES.predictions, { resolution_date: "2026-01-01", profile_id: null }, "create");
-  assert.ok(RECORD_TABLES.includes("maintenance") && RECORD_TABLES.includes("predictions"));
+  validateColumns(TABLES.forecasts, { resolution_date: "2026-01-01", profile_id: null }, "create");
+  assert.ok(RECORD_TABLES.includes("maintenance") && RECORD_TABLES.includes("forecasts"));
   validatePayload(TABLES.connected_accounts, { tables: [...RECORD_TABLES] });
 });

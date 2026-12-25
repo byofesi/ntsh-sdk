@@ -74,7 +74,7 @@ class ValidationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValidationError, message):
                     validate_payload(TABLES["journal"], payload)
 
-    def test_maintenance_and_predictions(self):
+    def test_maintenance_and_forecasts(self):
         validate_payload(TABLES["maintenance"], {
             "address": "1 Elm St",
             "type": ["servicing", "repair"],
@@ -85,7 +85,7 @@ class ValidationTests(unittest.TestCase):
             "notes": "Flushed the tank",
             "attachments": [{"url": "invoice.pdf", "caption": "Invoice"}],
         })
-        validate_payload(TABLES["predictions"], {"prediction": "Rain on Friday", "reasoning": "Front moving in",
+        validate_payload(TABLES["forecasts"], {"prediction": "Rain on Friday", "reasoning": "Front moving in",
                                                  "confidence": "70%", "notes": ""})
         self.assertEqual(len(MAINTENANCE_CATEGORIES), 44)
         self.assertEqual(len(set(MAINTENANCE_CATEGORIES)), 44)
@@ -98,8 +98,8 @@ class ValidationTests(unittest.TestCase):
              r"label: unknown field"),
             ("maintenance", {"date": "2026-01-01"}, r"date: unknown field"),
             # The outcome is a column, not part of the encrypted payload.
-            ("predictions", {"outcome": "confirmed"}, r"payload\.outcome: unknown field"),
-            ("predictions", {"confidence": 0.7}, r"confidence: must be a string"),
+            ("forecasts", {"outcome": "confirmed"}, r"payload\.outcome: unknown field"),
+            ("forecasts", {"confidence": 0.7}, r"confidence: must be a string"),
         ]
         for table, payload, message in cases:
             with self.subTest(message=message):
@@ -108,24 +108,24 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValidationError, "date"):
             validate_columns(TABLES["maintenance"], {}, "create")
         with self.assertRaisesRegex(ValidationError, "resolution_date"):
-            validate_columns(TABLES["predictions"], {"profile_id": None}, "create")
+            validate_columns(TABLES["forecasts"], {"profile_id": None}, "create")
         with self.assertRaisesRegex(ValidationError, "profile_id"):
             validate_columns(TABLES["maintenance"], {"profile_id": None}, "create")
         validate_columns(TABLES["maintenance"], {"date": "2026-01-01"}, "create")
-        validate_columns(TABLES["predictions"], {"resolution_date": "2026-01-01", "profile_id": None}, "create")
+        validate_columns(TABLES["forecasts"], {"resolution_date": "2026-01-01", "profile_id": None}, "create")
         created = {"resolution_date": "2026-01-01"}
         for outcome in (*PREDICTION_OUTCOMES, None):
-            validate_columns(TABLES["predictions"], {**created, "outcome": outcome}, "create")
-            validate_columns(TABLES["predictions"], {"outcome": outcome}, "update")
+            validate_columns(TABLES["forecasts"], {**created, "outcome": outcome}, "create")
+            validate_columns(TABLES["forecasts"], {"outcome": outcome}, "update")
         for outcome in ("partial", "Confirmed", " confirmed", "confirmed ", "confirmed\n", "", "null", "none",
                         1, True, ["confirmed"], {"v": "confirmed"}):
             for columns, mode in (({**created, "outcome": outcome}, "create"), ({"outcome": outcome}, "update")):
                 with self.subTest(outcome=outcome, mode=mode):
                     with self.assertRaises(ValidationError) as raised:
-                        validate_columns(TABLES["predictions"], columns, mode)
+                        validate_columns(TABLES["forecasts"], columns, mode)
                     self.assertEqual(raised.exception.problems,
                                      ["outcome: must be one of: confirmed, inconclusive, refuted"])
-        self.assertIn("predictions", RECORD_TABLES)
+        self.assertIn("forecasts", RECORD_TABLES)
         validate_payload(TABLES["connected_accounts"], {"tables": list(RECORD_TABLES)})
 
     def test_append_history_prunes_oldest(self):

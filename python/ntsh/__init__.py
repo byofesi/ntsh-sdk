@@ -20,7 +20,7 @@ from .collection import (
 )
 from .crypto import Keyring, open_envelope, seal
 
-__version__ = "3.1.0"
+__version__ = "4.0.0"
 
 __all__ = [
     "DEFAULT_BASE_URL", "INBOX_STATUSES", "RECORD_TABLES", "TABLES", "ApiError", "Client", "Collection",

@@ -26,22 +26,22 @@ for (const version of ALL_VERSIONS) {
       "search_stays", "write_stay",
       "search_expenses", "write_expense",
       "search_maintenance", "write_maintenance_record",
-      "search_predictions", "write_prediction",
+      "search_forecasts", "write_forecast",
       "search_resources", "write_resource",
       "get_insights",
       "delete_record",
     ]);
     assert.equal(resources.result.resources.length, 18);
-    const unresolved = resources.result.resources.find((r) => r.uri === "ntsh://predictions/unresolved");
-    assert.equal(unresolved?.title, "Unresolved predictions");
+    const unresolved = resources.result.resources.find((r) => r.uri === "ntsh://forecasts/unresolved");
+    assert.equal(unresolved?.title, "Unresolved forecasts");
     assert.equal(new Set(resources.result.resources.map((r) => r.uri)).size, 18);
     assert.deepEqual(templates.result.resourceTemplates, []);
     // The outcome is a column: offered once, with its three values, beside the payload fields.
     const byName = (name) => tools.result.tools.find((t) => t.name === name).inputSchema.properties;
-    assert.deepEqual(byName("write_prediction").outcome.enum, ["confirmed", "inconclusive", "refuted"]);
-    assert.match(byName("write_prediction").outcome.description, /settled/);
-    assert.deepEqual(byName("search_predictions").outcome.enum, ["confirmed", "inconclusive", "refuted", "none"]);
-    assert.deepEqual(Object.keys(byName("write_prediction")), [
+    assert.deepEqual(byName("write_forecast").outcome.enum, ["confirmed", "inconclusive", "refuted"]);
+    assert.match(byName("write_forecast").outcome.description, /settled/);
+    assert.deepEqual(byName("search_forecasts").outcome.enum, ["confirmed", "inconclusive", "refuted", "none"]);
+    assert.deepEqual(Object.keys(byName("write_forecast")), [
       "id", "updated_at", "resolution_date", "profile", "prediction", "reasoning", "confidence", "notes", "outcome", "overwrite", "remove", "clear",
     ]);
     // A resource has no dates or profile to narrow a search by, and says what it needs.
@@ -57,8 +57,8 @@ for (const version of ALL_VERSIONS) {
       ["tools/call", { name: "search_profiles", arguments: {} }],
       ["tools/call", { name: "nope", arguments: {} }],
       ["tools/call", { name: "write_expense", arguments: { amount: "5", colour: "red" } }],
-      ["resources/read", { uri: "ntsh://predictions/unresolved" }],
-      ["tools/call", { name: "write_prediction", arguments: { resolution_date: "2027-01-01", outcome: "Confirmed" } }],
+      ["resources/read", { uri: "ntsh://forecasts/unresolved" }],
+      ["tools/call", { name: "write_forecast", arguments: { resolution_date: "2027-01-01", outcome: "Confirmed" } }],
     ]);
     assert.match(unresolved.result.contents[0].text, /npx(\.cmd)? -y "@ntsh\.fyi\/mcp" setup/);
     assert.equal(outcome.result.isError, true);

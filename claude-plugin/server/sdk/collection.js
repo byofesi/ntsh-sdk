@@ -22,7 +22,7 @@ const REQUEST_TIMEOUT_MS = 60_000;
 const BACKOFF_BASE_MS = 500;
 const BACKOFF_MAX_MS = 30_000;
 const NULL_FILTER = "null";
-export const RECORD_TABLES = ["profiles", "contacts", "journal", "stays", "expenses", "maintenance", "predictions", "resources"];
+export const RECORD_TABLES = ["profiles", "contacts", "journal", "stays", "expenses", "maintenance", "forecasts", "resources"];
 export const INBOX_STATUSES = ["pending", "processing", "approved", "rejected"];
 export const RELATIONSHIPS = [
     "romantic_partner_spouse", "friend", "relative_family", "colleague", "acquaintance",
@@ -203,7 +203,7 @@ export const TABLES = {
         }),
         columns: { date: { kind: "date", required: true } },
     },
-    predictions: {
+    forecasts: {
         payload: object({
             prediction: str,
             reasoning: str,
@@ -831,7 +831,7 @@ export class Client {
     stays;
     expenses;
     maintenance;
-    predictions;
+    forecasts;
     resources;
     connections;
     inbox;
@@ -847,7 +847,7 @@ export class Client {
         this.stays = new Collection(this, "stays");
         this.expenses = new Collection(this, "expenses");
         this.maintenance = new Collection(this, "maintenance");
-        this.predictions = new Collection(this, "predictions");
+        this.forecasts = new Collection(this, "forecasts");
         this.resources = new Collection(this, "resources");
         this.connections = new ConnectedAccounts(this);
         this.inbox = new Inbox(this);

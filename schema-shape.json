@@ -818,7 +818,7 @@
       }
     }
   },
-  "predictions": {
+  "forecasts": {
     "payload": {
       "kind": "object",
       "fields": {
@@ -906,7 +906,7 @@
               "stays",
               "expenses",
               "maintenance",
-              "predictions",
+              "forecasts",
               "resources"
             ]
           },

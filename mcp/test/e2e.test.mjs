@@ -345,7 +345,7 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     await plugin.fails("delete_record", { table: "expenses", id: lunch.id, updated_at: "2000-01-01T00:00:00Z" }, /changed after you read it/);
     await plugin.fails("delete_record", { table: "profiles", id: mia.id }, /updated_at: is required/);
     const [profile] = records(await plugin.ok("search_profiles", { id: mia.id }));
-    await plugin.fails("delete_record", { table: "profiles", id: mia.id, updated_at: profile.updated_at }, /still has contacts, journal entries, expenses or predictions/);
+    await plugin.fails("delete_record", { table: "profiles", id: mia.id, updated_at: profile.updated_at }, /still has contacts, journal entries, expenses or forecasts/);
     assert.match(await plugin.ok("delete_record", { table: "expenses", id: lunch.id, updated_at: lunch.updated_at }), /Deleted the expense.*Cafe Luna/s);
     await plugin.fails("search_expenses", { id: lunch.id }, /no expense with that id/);
     const listing = cli(home, ["recover"]);
@@ -365,7 +365,7 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     assert.ok(readdirSync(dir).length >= 2, "overwrite and clear each left a copy");
   });
 
-  await t.test("maintenance and predictions: required dates, checked fields, predictions editable after their date", async () => {
+  await t.test("maintenance and forecasts: required dates, checked fields, forecasts editable after their date", async () => {
     const heater = ref(await plugin.ok("write_maintenance_record", {
       date: daysAgo(3),
       address: "1 Elm St",
@@ -391,31 +391,31 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
     assert.match(await plugin.ok("write_maintenance_record", { date: daysAgo(-5), address: "2 Oak Rd" }), /in the future/);
 
     const ava = ref(await plugin.ok("write_profile", { first_name: "Ava" }));
-    const puzzle = ref(await plugin.ok("write_prediction", {
+    const puzzle = ref(await plugin.ok("write_forecast", {
       resolution_date: daysAgo(2), profile: "Ava", prediction: "Ava finishes the puzzle", reasoning: "The edges are done", confidence: "70%",
     }));
-    await plugin.ok("write_prediction", { resolution_date: daysAgo(-30), prediction: "Snow before the month ends", confidence: "likely" });
-    await plugin.fails("write_prediction", { prediction: "No date" }, /resolution_date/);
-    await plugin.fails("write_prediction", { resolution_date: daysAgo(1), outcome: "partial" }, /outcome: must be one of/);
-    await plugin.fails("write_prediction", { resolution_date: daysAgo(1), confidence: 0.7 }, /confidence: must be a string/);
-    const open = records(await plugin.ok("search_predictions", { outcome: "none" }));
+    await plugin.ok("write_forecast", { resolution_date: daysAgo(-30), prediction: "Snow before the month ends", confidence: "likely" });
+    await plugin.fails("write_forecast", { prediction: "No date" }, /resolution_date/);
+    await plugin.fails("write_forecast", { resolution_date: daysAgo(1), outcome: "partial" }, /outcome: must be one of/);
+    await plugin.fails("write_forecast", { resolution_date: daysAgo(1), confidence: 0.7 }, /confidence: must be a string/);
+    const open = records(await plugin.ok("search_forecasts", { outcome: "none" }));
     assert.deepEqual(open.map((p) => p.prediction), ["Snow before the month ends", "Ava finishes the puzzle"]);
-    const due = records(await plugin.ok("search_predictions", { date_to: daysAgo(0), outcome: "none" }));
+    const due = records(await plugin.ok("search_forecasts", { date_to: daysAgo(0), outcome: "none" }));
     assert.deepEqual(due.map((p) => p.prediction), ["Ava finishes the puzzle"]);
     assert.equal(due[0].profile.name, "Ava");
     // Past its resolution date a prediction still takes its outcome, and later corrections.
-    let settled = ref(await plugin.ok("write_prediction", { id: puzzle.id, updated_at: puzzle.updated_at, outcome: "confirmed", notes: "Done by lunch" }));
-    settled = ref(await plugin.ok("write_prediction", {
+    let settled = ref(await plugin.ok("write_forecast", { id: puzzle.id, updated_at: puzzle.updated_at, outcome: "confirmed", notes: "Done by lunch" }));
+    settled = ref(await plugin.ok("write_forecast", {
       id: puzzle.id, updated_at: settled.updated_at, outcome: "inconclusive", resolution_date: daysAgo(1), overwrite: ["outcome", "resolution_date"],
     }));
-    const [after] = records(await plugin.ok("search_predictions", { id: puzzle.id }));
+    const [after] = records(await plugin.ok("search_forecasts", { id: puzzle.id }));
     assert.equal(after.outcome, "inconclusive");
     assert.equal(after.resolution_date, daysAgo(1));
     assert.equal(after.notes, "Done by lunch");
-    assert.deepEqual(records(await plugin.ok("search_predictions", { outcome: "inconclusive" })).map((p) => p.id), [puzzle.id]);
+    assert.deepEqual(records(await plugin.ok("search_forecasts", { outcome: "inconclusive" })).map((p) => p.id), [puzzle.id]);
     const [profile] = records(await plugin.ok("search_profiles", { id: ava.id }));
-    await plugin.fails("delete_record", { table: "profiles", id: ava.id, updated_at: profile.updated_at }, /predictions linked to it/);
-    assert.match(await plugin.ok("delete_record", { table: "predictions", id: puzzle.id, updated_at: settled.updated_at }), /Deleted the prediction/);
+    await plugin.fails("delete_record", { table: "profiles", id: ava.id, updated_at: profile.updated_at }, /forecasts linked to it/);
+    assert.match(await plugin.ok("delete_record", { table: "forecasts", id: puzzle.id, updated_at: settled.updated_at }), /Deleted the forecast/);
     assert.match(await plugin.ok("delete_record", { table: "profiles", id: ava.id, updated_at: profile.updated_at }), /Deleted the profile/);
   });
 
@@ -434,38 +434,38 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
         else process.env.NTSH_HOME = previous;
       }
     };
-    const one = async (id) => records(await p.ok("search_predictions", { id }))[0];
+    const one = async (id) => records(await p.ok("search_forecasts", { id }))[0];
     try {
-      assert.match(await p.read("ntsh://predictions/unresolved"), /No unresolved predictions/);
-      // The newest predictions have no profile, so names must still be found for older ones.
+      assert.match(await p.read("ntsh://forecasts/unresolved"), /No unresolved forecasts/);
+      // The newest forecasts have no profile, so names must still be found for older ones.
       ref(await p.ok("write_profile", { first_name: "Noa" }));
-      const old = ref(await p.ok("write_prediction", { resolution_date: daysAgo(800), profile: "Noa", prediction: "Noa walks early" }));
-      const past = ref(await p.ok("write_prediction", { resolution_date: daysAgo(100), profile: "Noa", prediction: "Noa reads\n  the whole book", confidence: "60%" }));
-      const now = ref(await p.ok("write_prediction", { resolution_date: daysAgo(0), prediction: "Rain today" }));
-      const later = ref(await p.ok("write_prediction", { resolution_date: daysAgo(-400), prediction: "A new job next year", confidence: "unsure" }));
-      const bus = ref(await p.ok("write_prediction", { resolution_date: daysAgo(5), prediction: "The bus is late", outcome: "refuted" }));
+      const old = ref(await p.ok("write_forecast", { resolution_date: daysAgo(800), profile: "Noa", prediction: "Noa walks early" }));
+      const past = ref(await p.ok("write_forecast", { resolution_date: daysAgo(100), profile: "Noa", prediction: "Noa reads\n  the whole book", confidence: "60%" }));
+      const now = ref(await p.ok("write_forecast", { resolution_date: daysAgo(0), prediction: "Rain today" }));
+      const later = ref(await p.ok("write_forecast", { resolution_date: daysAgo(-400), prediction: "A new job next year", confidence: "unsure" }));
+      const bus = ref(await p.ok("write_forecast", { resolution_date: daysAgo(5), prediction: "The bus is late", outcome: "refuted" }));
       assert.equal((await one(bus.id)).outcome, "refuted");
       assert.equal((await one(now.id)).outcome, null);
-      assert.equal((await client.predictions.get(bus.id)).outcome, "refuted", "stored in the column");
-      assert.equal("outcome" in (await client.predictions.get(bus.id)).payload, false, "not in the encrypted payload");
+      assert.equal((await client.forecasts.get(bus.id)).outcome, "refuted", "stored in the column");
+      assert.equal("outcome" in (await client.forecasts.get(bus.id)).payload, false, "not in the encrypted payload");
 
       // Unexpected outcomes are refused before anything is sent or charged.
       const before = await balance();
       for (const outcome of ["Confirmed", "", " refuted", "none", "null", "partial", 1, true, ["confirmed"], { value: "confirmed" }]) {
-        await p.fails("write_prediction", { resolution_date: daysAgo(1), prediction: "Odd", outcome }, /outcome: must be/);
-        await p.fails("write_prediction", { id: now.id, updated_at: now.updated_at, outcome }, /outcome: must be/);
+        await p.fails("write_forecast", { resolution_date: daysAgo(1), prediction: "Odd", outcome }, /outcome: must be/);
+        await p.fails("write_forecast", { id: now.id, updated_at: now.updated_at, outcome }, /outcome: must be/);
       }
-      await p.fails("search_predictions", { outcome: "Refuted" }, /outcome: must be one of/);
-      await p.fails("search_predictions", { outcome: 3 }, /outcome: must be a string/);
+      await p.fails("search_forecasts", { outcome: "Refuted" }, /outcome: must be one of/);
+      await p.fails("search_forecasts", { outcome: 3 }, /outcome: must be a string/);
       assert.equal(await balance(), before, "refusals cost nothing");
 
       // Every unresolved prediction, whatever its date, earliest first; only those are read.
       const readOne = await balance();
-      await client.predictions.get(bus.id);
+      await client.forecasts.get(bus.id);
       const readCost = readOne - (await balance());
       const beforeList = await balance();
-      const list = await p.read("ntsh://predictions/unresolved");
-      assert.equal(beforeList - (await balance()), 5 * readCost, "the 4 unresolved predictions and the 1 profile");
+      const list = await p.read("ntsh://forecasts/unresolved");
+      assert.equal(beforeList - (await balance()), 5 * readCost, "the 4 unresolved forecasts and the 1 profile");
       const lines = list.split("\n").filter((l) => l.startsWith("- "));
       assert.deepEqual(lines.map((l) => l.match(/id (\S+)$/)[1]), [old.id, past.id, now.id, later.id]);
       assert.match(lines[0], new RegExp(`^- \\*\\*${daysAgo(800)} \\(past its resolution date\\)\\*\\* · Noa · Noa walks early · id `));
@@ -475,7 +475,7 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
       assert.doesNotMatch(list, /bus is late/);
 
       // Searches filter on the column too; a null filter is the same as leaving it out.
-      const ids = async (args) => records(await p.ok("search_predictions", { limit: 50, ...args })).map((r) => r.id).sort();
+      const ids = async (args) => records(await p.ok("search_forecasts", { limit: 50, ...args })).map((r) => r.id).sort();
       assert.deepEqual(await ids({ outcome: "none" }), [old.id, past.id, now.id, later.id].sort());
       assert.deepEqual(await ids({ outcome: "none", profile: "Noa" }), [old.id, past.id].sort());
       assert.deepEqual(await ids({ outcome: "none", date_from: daysAgo(0) }), [now.id, later.id].sort());
@@ -484,38 +484,38 @@ test("end to end against a test server", { skip: !URL || !SECRET ? "set NTSH_E2E
       assert.deepEqual(await ids({ outcome: null }), [old.id, past.id, now.id, later.id, bus.id].sort());
 
       // Settling is an addition: no overwrite, no copy, and it may follow another change.
-      let v = ref(await p.ok("write_prediction", { id: now.id, updated_at: now.updated_at, notes: "Clouds at noon" }));
-      const settled = ref(await p.ok("write_prediction", { id: now.id, updated_at: now.updated_at, outcome: "confirmed" }));
+      let v = ref(await p.ok("write_forecast", { id: now.id, updated_at: now.updated_at, notes: "Clouds at noon" }));
+      const settled = ref(await p.ok("write_forecast", { id: now.id, updated_at: now.updated_at, outcome: "confirmed" }));
       assert.equal((await one(now.id)).outcome, "confirmed");
       assert.equal((await one(now.id)).notes, "Clouds at noon", "the stale additive change kept the newer notes");
       assert.equal(copiesOf(now.id).length, 0);
       assert.ok(settled.updated_at !== v.updated_at);
       // A recorded outcome is never replaced or emptied by accident.
-      await p.fails("write_prediction", { id: now.id, updated_at: settled.updated_at, outcome: "refuted" }, /outcome: already contains "confirmed".*overwrite/);
-      await p.fails("write_prediction", { id: now.id, updated_at: settled.updated_at, outcome: null }, /outcome: to empty this field, name it in clear/);
-      await p.fails("write_prediction", { id: now.id, updated_at: settled.updated_at, remove: { outcome: ["confirmed"] } }, /remove\.outcome/);
-      await p.fails("write_prediction", { id: now.id, updated_at: v.updated_at, outcome: "refuted", overwrite: ["outcome"] }, /changed after you read it/);
-      assert.match(await p.ok("write_prediction", { id: now.id, updated_at: settled.updated_at, outcome: "confirmed" }), /No changes were needed/);
+      await p.fails("write_forecast", { id: now.id, updated_at: settled.updated_at, outcome: "refuted" }, /outcome: already contains "confirmed".*overwrite/);
+      await p.fails("write_forecast", { id: now.id, updated_at: settled.updated_at, outcome: null }, /outcome: to empty this field, name it in clear/);
+      await p.fails("write_forecast", { id: now.id, updated_at: settled.updated_at, remove: { outcome: ["confirmed"] } }, /remove\.outcome/);
+      await p.fails("write_forecast", { id: now.id, updated_at: v.updated_at, outcome: "refuted", overwrite: ["outcome"] }, /changed after you read it/);
+      assert.match(await p.ok("write_forecast", { id: now.id, updated_at: settled.updated_at, outcome: "confirmed" }), /No changes were needed/);
       assert.equal((await one(now.id)).outcome, "confirmed");
       assert.equal(copiesOf(now.id).length, 0, "refusals leave no copy");
       // Replacing or emptying it is deliberate and keeps a copy of the earlier version.
-      v = ref(await p.ok("write_prediction", { id: now.id, updated_at: settled.updated_at, outcome: "inconclusive", overwrite: ["outcome"] }));
+      v = ref(await p.ok("write_forecast", { id: now.id, updated_at: settled.updated_at, outcome: "inconclusive", overwrite: ["outcome"] }));
       assert.equal((await one(now.id)).outcome, "inconclusive");
-      v = ref(await p.ok("write_prediction", { id: now.id, updated_at: v.updated_at, clear: ["outcome"] }));
+      v = ref(await p.ok("write_forecast", { id: now.id, updated_at: v.updated_at, clear: ["outcome"] }));
       assert.equal((await one(now.id)).outcome, null);
-      assert.equal((await client.predictions.get(now.id)).outcome, null);
+      assert.equal((await client.forecasts.get(now.id)).outcome, null);
       assert.deepEqual(copiesOf(now.id).map((c) => c.columns.outcome).sort(), ["confirmed", "inconclusive"]);
-      assert.match(await p.ok("write_prediction", { id: now.id, updated_at: v.updated_at, clear: ["outcome"] }), /No changes were needed/);
-      assert.ok((await p.read("ntsh://predictions/unresolved")).includes(now.id), "reopened");
+      assert.match(await p.ok("write_forecast", { id: now.id, updated_at: v.updated_at, clear: ["outcome"] }), /No changes were needed/);
+      assert.ok((await p.read("ntsh://forecasts/unresolved")).includes(now.id), "reopened");
 
       // A copy restores with its outcome.
       const listing = cli(own.home, ["recover"]);
-      const number = listing.out.split("\n").find((l) => /changed prediction .*Rain today/.test(l) && !/inconclusive/.test(l))?.match(/^\s*(\d+)\./)?.[1];
+      const number = listing.out.split("\n").find((l) => /changed forecast .*Rain today/.test(l) && !/inconclusive/.test(l))?.match(/^\s*(\d+)\./)?.[1];
       assert.ok(number, listing.out);
       const restored = cli(own.home, ["recover", number], "y\n");
       assert.equal(restored.code, 0, restored.out);
-      const restoredId = restored.out.match(/Saved as a new prediction with id (\S+)\./)[1];
-      const copy = await client.predictions.get(restoredId);
+      const restoredId = restored.out.match(/Saved as a new forecast with id (\S+)\./)[1];
+      const copy = await client.forecasts.get(restoredId);
       assert.equal(copy.outcome, "confirmed");
       assert.equal(copy.resolution_date, daysAgo(0));
       assert.deepEqual(copy.payload, { prediction: "Rain today", notes: "Clouds at noon" });

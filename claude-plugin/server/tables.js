@@ -133,11 +133,11 @@ export const CONFIGS = [
         label: (r) => join([r.date, r.address, r.category, Array.isArray(r.type) ? r.type.join(", ") : ""]),
     },
     {
-        table: "predictions",
-        noun: "prediction",
-        plural: "predictions",
-        searchTool: "search_predictions",
-        writeTool: "write_prediction",
+        table: "forecasts",
+        noun: "forecast",
+        plural: "forecasts",
+        searchTool: "search_forecasts",
+        writeTool: "write_forecast",
         dateColumn: "resolution_date",
         dateColumns: ["resolution_date"],
         hasProfile: true,
@@ -147,7 +147,7 @@ export const CONFIGS = [
                 schema: {
                     type: "string",
                     enum: [...PREDICTION_OUTCOMES, "none"],
-                    description: "Only predictions with this outcome; none for those not yet settled.",
+                    description: "Only forecasts with this outcome; none for those not yet settled.",
                 },
                 // The outcome is an unencrypted column, so the server does the filtering.
                 query: (v) => ({ outcome: v === "none" ? "null" : String(v) }),
@@ -231,9 +231,9 @@ const DESCRIPTIONS = {
     "maintenance.service_provider": "The person or company that did the work.",
     "maintenance.service_provider.contact_methods": CONTACT_METHODS,
     "maintenance.attachments": `Photos, warranties, inspection reports, blueprints, receipts, invoices or similar. ${ATTACHMENTS}`,
-    "predictions.prediction": "What is predicted.",
-    "predictions.reasoning": "The working hypothesis behind the prediction.",
-    "predictions.confidence": "How confident the prediction is, e.g. 70% or very likely.",
+    "forecasts.prediction": "What is predicted.",
+    "forecasts.reasoning": "The working hypothesis behind the prediction.",
+    "forecasts.confidence": "How confident the prediction is, e.g. 70% or very likely.",
     "resources.resource": "Link or file path. Prefer a link: a path only works on the computer that holds the file. Only the link or path is stored, not the file. Leave out when the description says it all.",
     "resources.description": "What the resource is, in words the person would search for. For something short with no file, such as a house rule or a preferred brand, the information itself. Required for a new resource.",
     "resources.expiry": "The date the resource expires, YYYY-MM-DD, such as the end of a school term. Expired resources are kept and marked as expired.",
@@ -244,8 +244,8 @@ const COLUMN_DESCRIPTIONS = {
     "stays.arrival_date": "Date of arrival, YYYY-MM-DD. Required for a new stay.",
     "stays.departure_date": "Date of departure, YYYY-MM-DD. Leave out while the stay is ongoing.",
     "maintenance.date": "The date the maintenance was done, YYYY-MM-DD. Required for a new record.",
-    "predictions.resolution_date": "The date by which the outcome must be settled, YYYY-MM-DD. Required for a new prediction.",
-    "predictions.outcome": "How the prediction turned out; leave out until it is settled.",
+    "forecasts.resolution_date": "The date by which the outcome must be settled, YYYY-MM-DD. Required for a new forecast.",
+    "forecasts.outcome": "How the prediction turned out; leave out until it is settled.",
 };
 const DATE_PATTERN = "^\\d{4}-\\d{2}-\\d{2}$";
 function fieldSchema(field, path, table) {

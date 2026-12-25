@@ -1,7 +1,7 @@
 {
   "name": "ntsh",
   "displayName": "NTSH",
-  "version": "0.8.2",
+  "version": "0.9.0",
   "description": "Zero-knowledge long-term memory that Claude can use and even we can't read. Your household's records are encrypted on your computer before they are sent, and your keys never leave it.",
   "author": {
     "name": "NTSH",

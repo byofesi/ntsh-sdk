@@ -43,7 +43,7 @@ _BACKOFF_MAX_SECONDS = 30.0
 _NULL_FILTER = "null"
 _USER_AGENT = "ntsh-python/1.0"
 
-RECORD_TABLES = ("profiles", "contacts", "journal", "stays", "expenses", "maintenance", "predictions", "resources")
+RECORD_TABLES = ("profiles", "contacts", "journal", "stays", "expenses", "maintenance", "forecasts", "resources")
 INBOX_STATUSES = ("pending", "processing", "approved", "rejected")
 RELATIONSHIPS = (
     "romantic_partner_spouse", "friend", "relative_family", "colleague", "acquaintance",
@@ -293,7 +293,7 @@ TABLES: dict[str, dict[str, Any]] = {
         }),
         "columns": {"date": _column("date", required=True)},
     },
-    "predictions": {
+    "forecasts": {
         "payload": obj({
             "prediction": STRING,
             "reasoning": STRING,
@@ -301,7 +301,7 @@ TABLES: dict[str, dict[str, Any]] = {
             "notes": STRING,
         }),
         # The outcome is unencrypted (one of PREDICTION_OUTCOMES, or None until
-        # settled), so unsettled predictions can be listed with outcome=None.
+        # settled), so unsettled forecasts can be listed with outcome=None.
         "columns": {
             "profile_id": _PROFILE_REF,
             "resolution_date": _column("date", required=True),
@@ -901,7 +901,7 @@ class Client:
         self.stays = Collection(self, "stays")
         self.expenses = Collection(self, "expenses")
         self.maintenance = Collection(self, "maintenance")
-        self.predictions = Collection(self, "predictions")
+        self.forecasts = Collection(self, "forecasts")
         self.resources = Collection(self, "resources")
         self.connections = ConnectedAccounts(self)
         self.inbox = Inbox(self)

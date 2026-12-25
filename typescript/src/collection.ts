@@ -36,7 +36,7 @@ const BACKOFF_BASE_MS = 500;
 const BACKOFF_MAX_MS = 30_000;
 const NULL_FILTER = "null";
 
-export const RECORD_TABLES = ["profiles", "contacts", "journal", "stays", "expenses", "maintenance", "predictions", "resources"] as const;
+export const RECORD_TABLES = ["profiles", "contacts", "journal", "stays", "expenses", "maintenance", "forecasts", "resources"] as const;
 export type RecordTable = (typeof RECORD_TABLES)[number];
 export type CollectionTable = RecordTable | "connected_accounts";
 
@@ -187,7 +187,7 @@ export interface Maintenance {
 /**
  * The encrypted part of a prediction. Its outcome is the record's unencrypted
  * `outcome` column (one of PREDICTION_OUTCOMES, or null until settled), so
- * unsettled predictions can be listed with the filter `outcome: null`.
+ * unsettled forecasts can be listed with the filter `outcome: null`.
  */
 export interface Prediction {
   prediction?: string;
@@ -388,7 +388,7 @@ export const TABLES: Record<CollectionTable | "inbox", TableDefinition> = {
     }),
     columns: { date: { kind: "date", required: true } },
   },
-  predictions: {
+  forecasts: {
     payload: object({
       prediction: str,
       reasoning: str,
@@ -1153,7 +1153,7 @@ export class Client {
   readonly stays: Collection<Stay>;
   readonly expenses: Collection<Expense>;
   readonly maintenance: Collection<Maintenance>;
-  readonly predictions: Collection<Prediction>;
+  readonly forecasts: Collection<Prediction>;
   readonly resources: Collection<Resource>;
   readonly connections: ConnectedAccounts;
   readonly inbox: Inbox;
@@ -1174,7 +1174,7 @@ export class Client {
     this.stays = new Collection<Stay>(this, "stays");
     this.expenses = new Collection<Expense>(this, "expenses");
     this.maintenance = new Collection<Maintenance>(this, "maintenance");
-    this.predictions = new Collection<Prediction>(this, "predictions");
+    this.forecasts = new Collection<Prediction>(this, "forecasts");
     this.resources = new Collection<Resource>(this, "resources");
     this.connections = new ConnectedAccounts(this);
     this.inbox = new Inbox(this);

@@ -4,7 +4,7 @@ import { INVALID_PARAMS, ResourceNotFound, RpcError, SERVER_INFO_META } from "./
 import { readResource, RESOURCE_BY_URI, RESOURCES, Session, TOOL_BY_NAME, TOOLS } from "./tools.js";
 const HOUR_MS = 3_600_000;
 export const INSTRUCTIONS = [
-    "NTSH holds the person's private, end-to-end encrypted records: profiles (the people in their household), contacts, journal entries, stays (trips and relocations), expenses, property maintenance, predictions and resources (household procedures, checklists, rules and other reference material). Only this plug-in, on the person's computer, can read them.",
+    "NTSH holds the person's private, end-to-end encrypted records: profiles (the people in their household), contacts, journal entries, stays (trips and relocations), expenses, property maintenance, forecasts and resources (household procedures, checklists, rules and other reference material). Only this plug-in, on the person's computer, can read them.",
     "Search before writing. To update or delete a record, pass its id and the updated_at from your latest search or write of it; never guess ids.",
     "Updates only add: fields you leave out stay as they are and list items are added. Stored values change only when named in overwrite; remove takes items out of lists; clear empties fields. When a call says nothing was saved, fix what it lists and call again.",
     "Dates are YYYY-MM-DD in the person's local calendar; if you are unsure of today's date, ask. Money amounts are in normal units (12.50) with a 3-letter currency code.",

@@ -1,6 +1,6 @@
 # NTSH
 
-Long-term memory for you and your household that Claude can use and NTSH can't read. Claude saves and finds your records: the people in your household, contacts, journal entries, trips, expenses, property maintenance, predictions, and reference material such as checklists and routines. Records are encrypted on your computer before they are sent.
+Long-term memory for you and your household that Claude can use and NTSH can't read. Claude saves and finds your records: the people in your household, contacts, journal entries, trips, expenses, property maintenance, forecasts, and reference material such as checklists and routines. Records are encrypted on your computer before they are sent.
 
 It works in Claude Code and in Cowork sessions that run on your computer. It doesn't work in chat on claude.ai or on a phone, because your keys stay on your computer.
 
