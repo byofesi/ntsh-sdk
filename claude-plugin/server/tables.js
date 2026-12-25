@@ -231,7 +231,7 @@ const DESCRIPTIONS = {
     "maintenance.service_provider": "The person or company that did the work.",
     "maintenance.service_provider.contact_methods": CONTACT_METHODS,
     "maintenance.attachments": `Photos, warranties, inspection reports, blueprints, receipts, invoices or similar. ${ATTACHMENTS}`,
-    "forecasts.prediction": "What is predicted.",
+    "forecasts.prediction": "What is predicted, specific enough to be verified by the resolution date.",
     "forecasts.reasoning": "The working hypothesis behind the prediction.",
     "forecasts.confidence": "How confident the prediction is, e.g. 70% or very likely.",
     "resources.resource": "Link or file path. Prefer a link: a path only works on the computer that holds the file. Only the link or path is stored, not the file. Leave out when the description says it all.",

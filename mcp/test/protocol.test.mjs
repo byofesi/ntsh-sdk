@@ -41,6 +41,10 @@ for (const version of ALL_VERSIONS) {
     assert.deepEqual(byName("write_forecast").outcome.enum, ["confirmed", "inconclusive", "refuted"]);
     assert.match(byName("write_forecast").outcome.description, /settled/);
     assert.deepEqual(byName("search_forecasts").outcome.enum, ["confirmed", "inconclusive", "refuted", "none"]);
+    // Both forecast tools say what belongs in one, so an AI knows before it writes.
+    for (const name of ["search_forecasts", "write_forecast"]) {
+      assert.match(tools.result.tools.find((t) => t.name === name).description, /make and track verifiable predictions/);
+    }
     assert.deepEqual(Object.keys(byName("write_forecast")), [
       "id", "updated_at", "resolution_date", "profile", "prediction", "reasoning", "confidence", "notes", "outcome", "overwrite", "remove", "clear",
     ]);

@@ -750,6 +750,11 @@ const DELETE_SCHEMA: Obj = {
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false };
 const CHANGES = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
 
+/** Said by both forecast tools, so an AI knows what belongs here before it writes one. */
+const ABOUT_FORECASTS =
+  "Forecasts enable agents to make and track verifiable predictions to improve forecasting capabilities. " +
+  "Examples include forecasts about when critical home supplies will run out; predictions about changes in spending, grades, learning attitude, sleep duration, symptoms, travel plans, etc.";
+
 const ABOUT: Record<RecordTable, string> = {
   profiles: "Profiles are the people in the person's household, such as themselves, a partner or children.",
   contacts: "Contacts are people and organisations the person knows.",
@@ -757,9 +762,7 @@ const ABOUT: Record<RecordTable, string> = {
   stays: "Stays are trips and relocations.",
   expenses: "Expenses record money spent, with amounts in normal units such as 12.50.",
   maintenance: "Maintenance records log work done on the person's properties: servicing, repairs, inspections, replacements and upgrades.",
-  forecasts:
-    "Forecasts enable agents to make and track predictions to improve forecasting models. " +
-    "Examples: when critical home supplies and groceries will run out, or how someone's behaviour is likely to change.",
+  forecasts: ABOUT_FORECASTS,
   resources:
     "Resources are reference material for the whole household: procedures, routines, timetables, checklists, templates, curriculums, instructions, manuals, rules, menus, and preferred brands, products or places. " +
     "Each has a description and usually a link or file path. People and things that happened belong in the other records.",
@@ -772,7 +775,7 @@ const WRITE_NOTES: Record<RecordTable, string> = {
   stays: " A new stay needs an arrival_date.",
   expenses: " A new expense needs a date. Give amount in normal units with a currency code.",
   maintenance: " A new record needs a date.",
-  forecasts: " A new forecast needs a resolution_date. Record the outcome once it is known.",
+  forecasts: ` ${ABOUT_FORECASTS} A new forecast needs a resolution_date. Record the outcome once it is known.`,
   resources: " A new resource needs a description.",
 };
 

@@ -282,7 +282,7 @@ const DESCRIPTIONS: Record<string, string> = {
   "maintenance.service_provider": "The person or company that did the work.",
   "maintenance.service_provider.contact_methods": CONTACT_METHODS,
   "maintenance.attachments": `Photos, warranties, inspection reports, blueprints, receipts, invoices or similar. ${ATTACHMENTS}`,
-  "forecasts.prediction": "What is predicted.",
+  "forecasts.prediction": "What is predicted, specific enough to be verified by the resolution date.",
   "forecasts.reasoning": "The working hypothesis behind the prediction.",
   "forecasts.confidence": "How confident the prediction is, e.g. 70% or very likely.",
   "resources.resource":
